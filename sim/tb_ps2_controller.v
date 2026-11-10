@@ -13,7 +13,7 @@ module tb_ps2_controller;
 
     wire att, cmd, sclk;
     reg  dat = 1;
-    wire [5:0] ctrl;
+    wire [6:0] ctrl;
     wire start, connected;
 
     ps2_controller #(.HALF_BIT(4), .GAP_CYCLES(10), .POLL_CYCLES(200)) dut (
@@ -59,22 +59,27 @@ module tb_ps2_controller;
         wait_poll;
         check(got[0] == 8'h01 && got[1] == 8'h42, "sends 01 42 poll command");
         check(connected,                         "pad detected (0x5A)");
-        check(ctrl == 6'b010001,                 "UP + CROSS -> up + fire");
+        check(ctrl == 7'b0010001,                 "UP + CROSS -> up + fire");
         check(!start,                            "START not pressed");
 
         // LEFT + CIRCLE (dash) + START
         resp[3] = 8'b0111_0111;   // bit7 LEFT, bit3 START
         resp[4] = 8'b1101_1111;   // bit5 CIRCLE
         wait_poll; wait_poll;
-        check(ctrl == 6'b100100,                 "LEFT + CIRCLE -> left + dash");
+        check(ctrl == 7'b0100100,                 "LEFT + CIRCLE -> left + dash");
         check(start,                             "START pressed");
+
+        // TRIANGLE swaps the weapon
+        resp[3] = 8'hFF; resp[4] = 8'b1110_1111;   // bit4 TRIANGLE
+        wait_poll; wait_poll;
+        check(ctrl == 7'b1000000,                "TRIANGLE -> swap weapon");
 
         // analog mode: left stick pushed right
         resp[1] = 8'h73; resp[3] = 8'hFF; resp[4] = 8'hFF;
         resp[7] = 8'hFF;          // LX = full right
         resp[8] = 8'h80;          // LY = centre
         wait_poll; wait_poll;
-        check(ctrl == 6'b001000,                 "analog stick right -> right");
+        check(ctrl == 7'b0001000,                 "analog stick right -> right");
 
         // pad unplugged: DAT stays high (pull-up)
         pad_present = 0;

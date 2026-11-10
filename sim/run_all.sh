@@ -16,10 +16,11 @@ iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.
 
 echo "== whole game (Verilator) =="
 verilator --binary --timing -DSIM -O3 -Wno-fatal -Wno-lint -Wno-style \
-    --top-module tb_top sim/tb_top.v src/*.v -j 4 > /dev/null
+    --top-module tb_top -Isim sim/tb_top.v src/*.v -j 4 > /dev/null
 ./obj_dir/Vtb_top
 ./obj_dir/Vtb_top +twoplayer
 ./obj_dir/Vtb_top +gameover
+./obj_dir/Vtb_top +boss
 
 echo "== frames -> PNG =="
 for f in sim/out/*.txt; do python3 sim/vga_to_png.py "$f"; done

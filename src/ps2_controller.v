@@ -23,8 +23,8 @@ module ps2_controller #(
     output reg        cmd,
     output reg        sclk,
     input  wire       dat,
-    // decoded controls, active high: {dash, fire, right, left, down, up}
-    output reg  [5:0] ctrl,
+    // decoded controls, active high: {swap, dash, fire, right, left, down, up}
+    output reg  [6:0] ctrl,
     output reg        start,
     output reg        connected
 );
@@ -53,7 +53,7 @@ module ps2_controller #(
         if (rst) begin
             state <= S_IDLE; timer <= 0;
             att <= 1'b1; cmd <= 1'b1; sclk <= 1'b1;
-            ctrl <= 6'b0; start <= 1'b0; connected <= 1'b0;
+            ctrl <= 7'b0; start <= 1'b0; connected <= 1'b0;
         end else begin
             case (state)
             S_IDLE: begin                       // wait between polls
@@ -112,9 +112,10 @@ module ps2_controller #(
                     ctrl[3] <= ~r_b3[5] | ((r_id == 8'h73) && (r_lx > 8'hC0)); // right
                     ctrl[4] <= ~r_b4[6] | ~r_b4[7] | ~r_b4[3];  // fire: CROSS, SQUARE or R1
                     ctrl[5] <= ~r_b4[5] | ~r_b4[2];             // dash: CIRCLE or L1
+                    ctrl[6] <= ~r_b4[4];                        // swap weapon: TRIANGLE
                     start   <= ~r_b3[3];                        // START
                 end else begin
-                    ctrl  <= 6'b0;
+                    ctrl  <= 7'b0;
                     start <= 1'b0;
                 end
                 timer <= 0;

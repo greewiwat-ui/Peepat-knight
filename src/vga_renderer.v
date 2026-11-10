@@ -1,16 +1,17 @@
 // vga_renderer: decides the colour of every pixel while the screen is scanned
 // ("racing the beam") -- there is no frame buffer.
 //
-// Layers, from top to bottom:
-//   1. text           (title, game over, HUD, banners)  -> font_rom
-//   2. enemy bullets  (8 x 8x8)
-//   3. player bullets (16 x 8x8)
-//   4. players        (2 x 16x16 sprites drawn 2x = 32x32) -> sprite_rom
-//   5. enemies        (8 x 16x16 sprites drawn 2x = 32x32) -> sprite_rom
-//   6. room tiles     (floor / wall / crate / door)     -> room_map
-//
-// The colour is computed from (x, y) combinationally and registered once,
-// so the output is one pixel late; top.v delays HSYNC/VSYNC by one clock to match.
+// Two pipeline stages (so the long paths fit in one 40 ns clock each):
+//   Stage A: from (x, y) work out WHAT is at this pixel: the floor/wall tile,
+//            shadows, the two front-most characters (depth sorted by their
+//            feet), held weapons, items, bullets, particles, effects, HUD and
+//            text. Only "which sprite, which row/column" is decided here.
+//   Stage B: read the sprite / font ROMs and the palette, then stack the
+//            layers (bottom -> top):
+//            tile (darkened under shadows) -> item / door icon -> characters
+//            -> held weapons -> bullets -> particles & effects -> HUD -> text
+//            -> screen flash.
+// The output colour is 2 clocks after (x, y); top.v delays the sync pulses.
 module vga_renderer (
     input  wire         clk,
     input  wire [9:0]   x,
@@ -19,304 +20,714 @@ module vga_renderer (
 
     input  wire [1:0]   state,
     input  wire         two_p,
+    input  wire [3:0]   floor_n,
+    input  wire [2:0]   room_idx,
+    input  wire [1:0]   room_type,
     input  wire [2:0]   room_tpl,
-    input  wire         door_open,
+    input  wire [7:0]   door_state,
+    input  wire [7:0]   door_dest,
     input  wire         room_clear,
-    input  wire [7:0]   banner,
+    input  wire [7:0]   banner_t,
+    input  wire [2:0]   banner_kind,
+    input  wire [4:0]   banner_arg,
+    input  wire [3:0]   flash_t,
+    input  wire [3:0]   shake_t,
     input  wire [15:0]  score,
     input  wire [15:0]  hiscore,
-    input  wire [15:0]  room_bcd,
     input  wire [7:0]   frame_cnt,
     input  wire         paused,
     input  wire         auto_aim,
 
     input  wire [19:0]  p_x_flat, p_y_flat,
     input  wire [1:0]   p_alive_flat,
-    input  wire [5:0]   p_hp_flat,
-    input  wire [1:0]   p_left_flat,
-    input  wire [1:0]   p_blink_flat,
+    input  wire [5:0]   p_hp_flat, p_sh_flat,
+    input  wire [15:0]  p_en_flat,
+    input  wire [7:0]   p_dir_flat,
+    input  wire [1:0]   p_left_flat, p_move_flat, p_blink_flat,
+    input  wire [5:0]   p_wpn_flat,
+    input  wire [3:0]   p_wlv_flat,
+    input  wire [5:0]   p_wpn2_flat,
+    input  wire [1:0]   p_muz_flat,
     input  wire [79:0]  e_x_flat, e_y_flat,
     input  wire [7:0]   e_alive_flat,
     input  wire [15:0]  e_type_flat,
-    input  wire [7:0]   e_flash_flat,
-    input  wire [159:0] b_x_flat, b_y_flat,
-    input  wire [15:0]  b_alive_flat,
-    input  wire [15:0]  b_own_flat,
-    input  wire [79:0]  k_x_flat, k_y_flat,
-    input  wire [7:0]   k_alive_flat,
+    input  wire [7:0]   e_flash_flat, e_summon_flat, e_left_flat,
+    input  wire [9:0]   boss_x, boss_y,
+    input  wire         boss_alive,
+    input  wire [7:0]   boss_hp, boss_maxhp,
+    input  wire         boss_flash,
+    input  wire [239:0] b_x_flat, b_y_flat,
+    input  wire [23:0]  b_alive_flat,
+    input  wire [71:0]  b_kind_flat,
+    input  wire [319:0] k_x_flat, k_y_flat,
+    input  wire [31:0]  k_alive_flat, k_big_flat,
+    input  wire [159:0] f_x_flat, f_y_flat,
+    input  wire [15:0]  f_alive_flat,
+    input  wire [31:0]  f_kind_flat,
+    input  wire [79:0]  f_life_flat,
+    input  wire [63:0]  f_col_flat,
+    input  wire [79:0]  i_x_flat, i_y_flat,
+    input  wire [7:0]   i_alive_flat,
+    input  wire [23:0]  i_type_flat,
+    input  wire [39:0]  i_data_flat,
 
-    output reg  [11:0]  rgb          // {R[3:0], G[3:0], B[3:0]}
+    output reg  [11:0]  rgb
 );
     localparam ST_TITLE = 2'd0, ST_PLAY = 2'd1, ST_OVER = 2'd2;
-
-    // ---------------- colour palette ----------------
-    localparam [11:0] C_BLACK   = 12'h000, C_WHITE  = 12'hEEF, C_GOLD   = 12'hFC3,
-                      C_FLOOR_A = 12'h223, C_FLOOR_B = 12'h233, C_HUD   = 12'h112,
-                      C_WALL    = 12'h557, C_WALL_HI = 12'h779, C_MORTAR = 12'h224,
-                      C_CRATE   = 12'h964, C_CRATE_D = 12'h531, C_CRATE_L = 12'hB86,
-                      C_DOOR    = 12'hB22, C_DOOR_D  = 12'h611, C_DOOR_OPEN = 12'h363,
-                      C_P1      = 12'h39F, C_P2      = 12'hF84, C_SKIN  = 12'hFDB, C_DARK = 12'h112,
-                      C_SLIME   = 12'h3C5, C_EYE     = 12'hA5E, C_BRUTE = 12'hE44,
-                      C_B1      = 12'h8EF, C_B2      = 12'hFE6, C_EBUL  = 12'hF3A,
-                      C_HEART   = 12'hE34, C_HEART_E = 12'h545, C_GREY  = 12'h99A;
-
-    integer i;
+    integer i, j, k, m, n;
 
     // =====================================================================
-    // 6. room tiles
+    // Small helper functions
     // =====================================================================
-    wire [3:0] lx = x[3:0], ly = y[3:0];
-    wire [2:0] kind;
-    room_map rmap (.tpl(room_tpl), .door_open(door_open), .tx(x[9:4]), .ty(y[8:4]),
-                   .kind(kind), .solid());
-
-    reg [11:0] tile_c;
-    always @* begin
-        case (kind)
-            3'd0: tile_c = (x[4] ^ y[4]) ? C_FLOOR_B : C_FLOOR_A;            // floor checker
-            3'd1: begin                                                      // brick wall
-                if (ly == 4'd0 || ly == 4'd8 ||
-                    (lx == 4'd0 && !ly[3]) || (lx == 4'd8 && ly[3]))  tile_c = C_MORTAR;
-                else if (ly == 4'd1 || ly == 4'd9)                     tile_c = C_WALL_HI;
-                else                                                   tile_c = C_WALL;
-            end
-            3'd2: begin                                                      // wooden crate
-                if (lx == 0 || lx == 15 || ly == 0 || ly == 15)        tile_c = C_CRATE_D;
-                else if (lx == ly || lx == 4'd15 - ly)                 tile_c = C_CRATE_D;
-                else if (lx == 1 || ly == 1)                           tile_c = C_CRATE_L;
-                else                                                   tile_c = C_CRATE;
-            end
-            3'd3: tile_c = (lx[1:0] == 2'd0 || ly == 0 || ly == 15) ? C_DOOR_D : C_DOOR; // locked
-            3'd4: tile_c = (lx[2:0] == ly[2:0]) ? C_FLOOR_B + 12'h020 : C_DOOR_OPEN;     // open
-            default: tile_c = C_BLACK;
+    function [9:0] absd(input [9:0] a, input [9:0] b);
+        absd = (a > b) ? a - b : b - a;
+    endfunction
+    // octagonal distance (close to a circle, no multiplier needed)
+    function [9:0] odist(input [9:0] ax, input [9:0] ay);
+        reg [10:0] d;
+        begin
+            d = (ax > ay) ? {1'b0, ax} + {2'b0, ay[9:1]} : {1'b0, ay} + {2'b0, ax[9:1]};
+            odist = d[10] ? 10'h3F0 : d[9:0];            // saturate (no wrap-around rings)
+        end
+    endfunction
+    function [11:0] rainbow(input [2:0] h);
+        case (h)
+            3'd0: rainbow = 12'hF44; 3'd1: rainbow = 12'hF94; 3'd2: rainbow = 12'hFE4; 3'd3: rainbow = 12'h8F4;
+            3'd4: rainbow = 12'h4FC; 3'd5: rainbow = 12'h4AF; 3'd6: rainbow = 12'h96F; default: rainbow = 12'hF6D;
         endcase
-    end
-
-    // =====================================================================
-    // 4/5. sprites (players and enemies)
-    // =====================================================================
-    // players: is (x,y) inside player p's 32x32 box?
-    reg        pl_hit;  reg pl_sel;
-    reg [3:0]  pl_row, pl_col;
-    reg [9:0]  dxp, dyp;
-    always @* begin
-        pl_hit = 1'b0; pl_sel = 1'b0; pl_row = 0; pl_col = 0;
-        for (i = 1; i >= 0; i = i - 1) begin
-            dxp = x - p_x_flat[10*i +: 10];
-            dyp = y - p_y_flat[10*i +: 10];
-            if (p_alive_flat[i] && !p_blink_flat[i] && dxp < 32 && dyp < 32) begin
-                pl_hit = 1'b1; pl_sel = i[0];
-                pl_row = dyp[4:1];                                          // 2x scale
-                pl_col = p_left_flat[i] ? 4'd15 - dxp[4:1] : dxp[4:1];     // mirror when facing left
-            end
-        end
-    end
-    wire [1:0] pl_px;
-    sprite_rom spr_p (.id(2'd0), .row(pl_row), .col(pl_col), .px(pl_px));
-
-    // enemies: first enemy whose box contains (x,y)
-    reg        en_hit; reg [2:0] en_sel;
-    reg [3:0]  en_row, en_col;
-    reg [9:0]  dxe, dye;
-    always @* begin
-        en_hit = 1'b0; en_sel = 0; en_row = 0; en_col = 0;
-        for (i = 7; i >= 0; i = i - 1) begin
-            dxe = x - e_x_flat[10*i +: 10];
-            dye = y - e_y_flat[10*i +: 10];
-            if (e_alive_flat[i] && dxe < 32 && dye < 32) begin
-                en_hit = 1'b1; en_sel = i[2:0];
-                en_row = dye[4:1];
-                en_col = dxe[4:1];
-            end
-        end
-    end
-    wire [1:0] en_type = e_type_flat[2*en_sel +: 2];
-    wire [1:0] en_px;
-    sprite_rom spr_e (.id(en_type + 2'd1), .row(en_row), .col(en_col), .px(en_px));
-
-    // =====================================================================
-    // 2/3. bullets (8x8 with the corners cut off)
-    // =====================================================================
-    reg        pb_hit, pb_own, kb_hit;
-    reg [9:0]  dxb, dyb;
-    always @* begin
-        pb_hit = 1'b0; pb_own = 1'b0; kb_hit = 1'b0;
-        for (i = 0; i < 16; i = i + 1) begin
-            dxb = x - b_x_flat[10*i +: 10];
-            dyb = y - b_y_flat[10*i +: 10];
-            if (b_alive_flat[i] && dxb < 8 && dyb < 8 &&
-                !((dxb == 0 || dxb == 7) && (dyb == 0 || dyb == 7))) begin
-                pb_hit = 1'b1; pb_own = b_own_flat[i];
-            end
-        end
-        for (i = 0; i < 8; i = i + 1) begin
-            dxb = x - k_x_flat[10*i +: 10];
-            dyb = y - k_y_flat[10*i +: 10];
-            if (k_alive_flat[i] && dxb < 8 && dyb < 8 &&
-                !((dxb == 0 || dxb == 7) && (dyb == 0 || dyb == 7)))
-                kb_hit = 1'b1;
-        end
-    end
-
-    // =====================================================================
-    // 1. text
-    // =====================================================================
-    // Small text: 8x8 font scaled x2 -> 16x16 cells, grid starts at y = 8
-    // Big text  : 8x8 font scaled x4 -> 32x32 cells
-    wire [9:0] ys      = y - 10'd8;
-    wire [5:0] s_col   = x[9:4];
-    wire [4:0] s_row   = ys[8:4];
-    wire [4:0] b_col   = x[9:5];
-    wire [3:0] b_row   = y[8:5];
-
-    // pick character n (0 = leftmost) from a string literal of length len
-    function [7:0] sch(input [8*24-1:0] s, input [5:0] len, input [5:0] n);
-        sch = s[8*(len - 1 - n) +: 8];
+    endfunction
+    function [11:0] fxcol(input [3:0] c, input [2:0] h);
+        case (c)
+            4'd0: fxcol = 12'hFFF; 4'd1: fxcol = 12'hFD4; 4'd2: fxcol = 12'hF83; 4'd3: fxcol = 12'hF44;
+            4'd4: fxcol = 12'h6F6; 4'd5: fxcol = 12'h6EF; 4'd6: fxcol = 12'hC7F; default: fxcol = rainbow(h);
+        endcase
+    endfunction
+    function [11:0] darken(input [11:0] c);            // about 60 %
+        darken = {c[11:8] - {2'b0, c[11:10]} - {3'b0, c[11]},
+                  c[7:4]  - {2'b0, c[7:6]}   - {3'b0, c[7]},
+                  c[3:0]  - {2'b0, c[3:2]}   - {3'b0, c[3]}};
+    endfunction
+    function [11:0] halfc(input [11:0] c);
+        halfc = {1'b0, c[11:9], 1'b0, c[7:5], 1'b0, c[3:1]};
+    endfunction
+    function [11:0] brighten(input [11:0] c, input [3:0] a);
+        brighten = {((c[11:8] + a) < c[11:8]) ? 4'hF : c[11:8] + a,
+                    ((c[7:4]  + a) < c[7:4])  ? 4'hF : c[7:4]  + a,
+                    ((c[3:0]  + a) < c[3:0])  ? 4'hF : c[3:0]  + a};
+    endfunction
+    // half width of a shadow ellipse row (rows 0..5)
+    function [4:0] shw(input [2:0] r);
+        case (r) 3'd0: shw = 7; 3'd1: shw = 10; 3'd2: shw = 12; 3'd3: shw = 12; 3'd4: shw = 10; default: shw = 7; endcase
+    endfunction
+    // 8x8 round bullet mask
+    function bmask8(input [2:0] dx, input [2:0] dy);
+        bmask8 = !(((dx == 0 || dx == 7) && (dy <= 1 || dy >= 6)) || ((dx == 1 || dx == 6) && (dy == 0 || dy == 7)));
+    endfunction
+    // string helpers
+    function [7:0] sch(input [8*24-1:0] s, input [5:0] len, input [5:0] nn);
+        sch = s[8*(len - 1 - nn) +: 8];
     endfunction
     function [7:0] digit(input [3:0] d);
         digit = 8'h30 + {4'b0, d};
     endfunction
-    // heart n of a player with hp hearts: full (01) or empty (02)
-    function [7:0] heart(input [2:0] hp, input [5:0] n);
-        heart = (n < {3'b0, hp}) ? 8'h01 : 8'h02;
-    endfunction
 
-    reg [7:0]  s_ch;   reg [11:0] s_color;   // small text character and colour
-    reg [7:0]  b_ch;   reg [11:0] b_color;   // big text character and colour
-    wire [2:0] hp0 = p_hp_flat[2:0], hp1 = p_hp_flat[5:3];
+    // =====================================================================
+    // STAGE A
+    // =====================================================================
+    // ---------------- screen shake ----------------
+    wire [2:0] shk = (shake_t == 0) ? 3'd0 : {1'b0, shake_t[3:2]} + 3'd1;
+    wire [9:0] wx = (frame_cnt[0] ? x + {7'b0, shk} : x - {7'b0, shk});
+    wire [9:0] wy = (y < 10'd32) ? y : (frame_cnt[1] ? y + {7'b0, shk} : y - {7'b0, shk});
 
+    // ---------------- tiles ----------------
+    wire [3:0] lx = wx[3:0], ly = wy[3:0];
+    wire [2:0] kind, kind_below;
+    room_map rmap  (.tpl(room_tpl), .door_state(door_state), .tx(wx[9:4]), .ty(wy[8:4]),        .kind(kind),       .solid());
+    room_map rmapb (.tpl(room_tpl), .door_state(door_state), .tx(wx[9:4]), .ty(wy[8:4] + 5'd1), .kind(kind_below), .solid());
+
+    // colour themes: floor 1 dungeon, 2 ice cave, 3 volcano, 4 forest ruins
+    reg [11:0] c_fa, c_fb, c_wall, c_whi, c_mort, c_top;
     always @* begin
-        s_ch = 8'h00; s_color = C_WHITE;
-        b_ch = 8'h00; b_color = C_GOLD;
+        case (floor_n[1:0] - 2'd1)
+            2'd0: begin c_fa = 12'h334; c_fb = 12'h233; c_wall = 12'h567; c_whi = 12'h789; c_mort = 12'h223; c_top = 12'h445; end
+            2'd1: begin c_fa = 12'h468; c_fb = 12'h357; c_wall = 12'h7AC; c_whi = 12'hBDF; c_mort = 12'h346; c_top = 12'h68A; end
+            2'd2: begin c_fa = 12'h532; c_fb = 12'h422; c_wall = 12'h843; c_whi = 12'hB64; c_mort = 12'h311; c_top = 12'h632; end
+            default: begin c_fa = 12'h353; c_fb = 12'h243; c_wall = 12'h465; c_whi = 12'h697; c_mort = 12'h132; c_top = 12'h354; end
+        endcase
+    end
+
+    reg [11:0] tile_c;
+    reg        front;
+    always @* begin
+        front = (kind_below == 3'd0) || (kind_below == 3'd4) || (kind_below == 3'd2);
+        case (kind)
+            3'd0: begin                                              // stone floor
+                tile_c = (wx[5] ^ wy[5]) ? c_fa : c_fb;
+                if (lx == 0 || ly == 0) tile_c = darken(tile_c);
+                else if (lx == ly && lx[3:2] == 2'b01 && (wx[7:5] ^ wy[7:5]) == 3'b101) tile_c = darken(tile_c);   // a few cracks
+            end
+            3'd1: begin                                              // wall
+                if (front) begin                                     // front face: bricks
+                    if (ly[2:0] == 3'd0 || (ly[3] ? lx == 4'd4 : lx == 4'd12)) tile_c = c_mort;
+                    else if (ly[2:0] == 3'd1)                                    tile_c = c_whi;
+                    else                                                         tile_c = c_wall;
+                end else begin                                       // top face
+                    tile_c = (lx == 0 || ly == 0) ? c_wall : c_top;
+                end
+            end
+            3'd2: begin                                              // wooden crate (3D)
+                if (ly <= 4'd3) tile_c = (lx == 0 || lx == 15 || ly == 0) ? 12'h531 : 12'hC96;  // lid
+                else if (lx == 0 || lx == 15 || ly == 15 || ly == 4'd4) tile_c = 12'h421;
+                else if (lx == ly || lx == 4'd19 - ly) tile_c = 12'h642;
+                else tile_c = 12'h975;
+            end
+            3'd3: tile_c = ((lx[1:0] == 2'd0) || (ly[2:0] == frame_cnt[3:1])) ? 12'hF66 : 12'h912;   // energy bars
+            3'd4: tile_c = (lx == 0 || lx == 15 || ly == 0 || ly == 15) ? 12'h6C8 : c_fb;            // open door
+            default: tile_c = 12'h000;
+        endcase
+    end
+
+    // ---------------- shadows under characters ----------------
+    reg shadow;
+    reg [9:0] sdx, sdy;
+    always @* begin
+        shadow = 1'b0;
+        for (i = 0; i < 2; i = i + 1) begin
+            sdx = absd(wx, p_x_flat[10*i +: 10] + 10'd16);
+            sdy = wy - (p_y_flat[10*i +: 10] + 10'd27);
+            if (p_alive_flat[i] && sdy < 6 && sdx < {5'b0, shw(sdy[2:0])}) shadow = 1'b1;
+        end
+        for (i = 0; i < 8; i = i + 1) begin
+            sdx = absd(wx, e_x_flat[10*i +: 10] + 10'd16);
+            sdy = wy - (e_y_flat[10*i +: 10] + ((e_type_flat[2*i +: 2] == 2'd3) ? 10'd30 : 10'd27));
+            if (e_alive_flat[i] && !e_summon_flat[i] && sdy < 6 && sdx < {5'b0, shw(sdy[2:0])}) shadow = 1'b1;
+        end
+        sdx = absd(wx, boss_x + 10'd32);
+        sdy = wy - (boss_y + 10'd54);
+        if (boss_alive && sdy < 12 && sdx < {4'b0, shw(sdy[3:1]), 1'b0}) shadow = 1'b1;
+    end
+
+    // ---------------- characters, depth sorted ----------------
+    // candidate list: 0-1 knights, 2-9 enemies, 10 boss. Keep the two front-most hits.
+    reg        c1_hit, c2_hit;
+    reg [4:0]  c1_id, c2_id;  reg [3:0] c1_row, c1_col, c2_row, c2_col;
+    reg [2:0]  c1_main, c2_main; reg c1_flash, c2_flash;
+    reg [10:0] c1_key, c2_key;
+    reg        h; reg [4:0] hid; reg [3:0] hrow, hcol; reg [2:0] hmain; reg hfl; reg [10:0] hkey;
+    reg [9:0]  dxc, dyc;
+    always @* begin
+        c1_hit = 0; c2_hit = 0; c1_id = 0; c2_id = 0; c1_row = 0; c1_col = 0; c2_row = 0; c2_col = 0;
+        c1_main = 0; c2_main = 0; c1_flash = 0; c2_flash = 0; c1_key = 0; c2_key = 0;
+        for (j = 0; j < 11; j = j + 1) begin
+            h = 0; hid = 0; hrow = 0; hcol = 0; hmain = 0; hfl = 0; hkey = 0;
+            if (j < 2) begin
+                dxc = wx - p_x_flat[10*j +: 10];
+                dyc = wy - p_y_flat[10*j +: 10];
+                if (p_alive_flat[j] && !p_blink_flat[j] && dxc < 32 && dyc < 32) begin
+                    h = 1; hid = {4'b0, p_move_flat[j] & frame_cnt[3]};
+                    hrow = dyc[4:1]; hcol = p_left_flat[j] ? 4'd15 - dxc[4:1] : dxc[4:1];
+                    hmain = j[2:0]; hkey = {1'b0, p_y_flat[10*j +: 10]};
+                end
+            end else if (j < 10) begin
+                k = j - 2;
+                dxc = wx - e_x_flat[10*k +: 10];
+                dyc = wy - e_y_flat[10*k +: 10];
+                if (e_alive_flat[k] && !e_summon_flat[k] && dxc < 32 && dyc < 32) begin
+                    h = 1;
+                    hid = {2'b0, e_type_flat[2*k +: 2], 1'b0} + 5'd2 +
+                          {4'b0, (e_type_flat[2*k +: 2] == 2'd3) ? frame_cnt[2] : frame_cnt[4] ^ k[0]};
+                    hrow = dyc[4:1]; hcol = e_left_flat[k] ? 4'd15 - dxc[4:1] : dxc[4:1];
+                    hmain = {1'b0, e_type_flat[2*k +: 2]} + 3'd2;
+                    hfl = e_flash_flat[k];
+                    hkey = {1'b0, e_y_flat[10*k +: 10]};
+                end
+            end else begin
+                dxc = wx - boss_x;
+                dyc = wy - boss_y;
+                if (boss_alive && dxc < 64 && dyc < 64) begin
+                    h = 1; hid = 5'd10 + {4'b0, frame_cnt[4]};
+                    hrow = dyc[5:2]; hcol = dxc[5:2]; hmain = 3'd6; hfl = boss_flash;
+                    hkey = {1'b0, boss_y} + 11'd32;
+                end
+            end
+            if (h) begin
+                if (!c1_hit || hkey > c1_key) begin
+                    c2_hit = c1_hit; c2_id = c1_id; c2_row = c1_row; c2_col = c1_col; c2_main = c1_main; c2_flash = c1_flash; c2_key = c1_key;
+                    c1_hit = 1; c1_id = hid; c1_row = hrow; c1_col = hcol; c1_main = hmain; c1_flash = hfl; c1_key = hkey;
+                end else if (!c2_hit || hkey > c2_key) begin
+                    c2_hit = 1; c2_id = hid; c2_row = hrow; c2_col = hcol; c2_main = hmain; c2_flash = hfl; c2_key = hkey;
+                end
+            end
+        end
+    end
+
+    // ---------------- weapons held by the knights ----------------
+    reg       w_hit; reg [4:0] w_id; reg [3:0] w_row, w_col;
+    reg [9:0] wdx, wdy, gx;
+    always @* begin
+        w_hit = 0; w_id = 0; w_row = 0; w_col = 0;
+        for (i = 1; i >= 0; i = i - 1) begin
+            gx  = p_left_flat[i] ? p_x_flat[10*i +: 10] - 10'd16 : p_x_flat[10*i +: 10] + 10'd16;
+            wdx = wx - gx;
+            wdy = wy - (p_y_flat[10*i +: 10] + {9'b0, p_move_flat[i] & frame_cnt[3]} + {9'b0, p_move_flat[i] & frame_cnt[3]});
+            if (p_alive_flat[i] && !p_blink_flat[i] && p_wpn_flat[3*i +: 3] != 3'd7 && wdx < 32 && wdy < 32) begin
+                w_hit = 1; w_id = 5'd14 + {2'b0, p_wpn_flat[3*i +: 3]};
+                w_row = wdy[4:1]; w_col = p_left_flat[i] ? 4'd15 - wdx[4:1] : wdx[4:1];
+            end
+        end
+    end
+
+    // ---------------- items, door icons, HUD weapon icons (one sprite port) ----------------
+    reg       it_hit; reg [4:0] it_id; reg [3:0] it_row, it_col; reg [2:0] it_main; reg it_dim;
+    reg [9:0] idx_, idy_, ibob;
+    reg       glow; reg [11:0] glow_c;
+    reg [1:0] dside_st, dside_dst;
+    always @* begin
+        it_hit = 0; it_id = 0; it_row = 0; it_col = 0; it_main = 3'd7; it_dim = 0; glow = 0; glow_c = 0;
+        ibob = {8'b0, (frame_cnt[5] ? ~frame_cnt[4:3] : frame_cnt[4:3])};
+        if (y < 10'd32) begin
+            // HUD weapon icons (P1 at x 140, P2 at x 340)
+            for (i = 0; i < 2; i = i + 1) begin
+                idx_ = x - (i ? 10'd340 : 10'd140);
+                if ((i == 0 || two_p) && idx_ < 32 && p_wpn_flat[3*i +: 3] != 3'd7) begin
+                    it_hit = 1; it_id = 5'd14 + {2'b0, p_wpn_flat[3*i +: 3]};
+                    it_row = y[4:1]; it_col = idx_[4:1];
+                end
+            end
+        end else begin
+            for (i = 7; i >= 0; i = i - 1) begin
+                idx_ = wx - i_x_flat[10*i +: 10];
+                idy_ = wy - i_y_flat[10*i +: 10] + ((i_type_flat[3*i +: 3] == 3'd0 || i_type_flat[3*i +: 3] == 3'd1 ||
+                                                    i_type_flat[3*i +: 3] == 3'd4) ? ibob : 10'd0);
+                if (i_alive_flat[i] && i_type_flat[3*i +: 3] != 3'd7) begin
+                    if (i_type_flat[3*i +: 3] <= 3'd1) begin               // orb / heart: 16x16
+                        if (idx_ < 16 && idy_ < 16) begin
+                            it_hit = 1; it_id = (i_type_flat[3*i +: 3] == 3'd0) ? 5'd21 : 5'd20;
+                            it_row = idy_[3:0]; it_col = idx_[3:0];
+                        end
+                    end else if (idx_ < 32 && idy_ < 32) begin               // 32x32 items
+                        it_hit = 1; it_row = idy_[4:1]; it_col = idx_[4:1];
+                        case (i_type_flat[3*i +: 3])
+                            3'd2: it_id = 5'd12;
+                            3'd3: it_id = 5'd13;
+                            3'd4: it_id = 5'd14 + {2'b0, i_data_flat[5*i +: 3]};
+                            3'd6: begin it_id = 5'd22; it_dim = 1; end
+                            default: it_id = 5'd22;
+                        endcase
+                    end
+                    // golden glow ring around weapons on the floor
+                    if (i_type_flat[3*i +: 3] == 3'd4) begin
+                        idx_ = absd(wx, i_x_flat[10*i +: 10] + 10'd16);
+                        idy_ = absd(wy, i_y_flat[10*i +: 10] + 10'd16);
+                        if (odist(idx_, idy_) >= 10'd17 + {8'b0, frame_cnt[4:3]} && odist(idx_, idy_) < 10'd19 + {8'b0, frame_cnt[4:3]}) begin
+                            glow = 1; glow_c = 12'hFD4;
+                        end
+                    end
+                end
+            end
+            // icons on open doors: what lies behind (skull / chest / shrine / crown)
+            for (i = 0; i < 4; i = i + 1) begin
+                dside_st  = door_state[2*i +: 2];
+                dside_dst = door_dest[2*i +: 2];
+                case (i)
+                    0: begin idx_ = wx - 10'd312; idy_ = wy - 10'd32;  end
+                    1: begin idx_ = wx - 10'd624; idy_ = wy - 10'd248; end
+                    2: begin idx_ = wx - 10'd312; idy_ = wy - 10'd464; end
+                    default: begin idx_ = wx; idy_ = wy - 10'd248; end
+                endcase
+                if (dside_st == 2'd2 && idx_ < 16 && idy_ < 16) begin
+                    it_hit = 1; it_row = idy_[3:0]; it_col = idx_[3:0];
+                    case (dside_dst)
+                        2'd0: it_id = 5'd23; 2'd1: it_id = 5'd12; 2'd2: it_id = 5'd22; default: it_id = 5'd24;
+                    endcase
+                end
+            end
+        end
+    end
+
+    // ---------------- bullets ----------------
+    reg       pb_hit; reg [11:0] pb_c;
+    reg       kb_hit; reg [11:0] kb_c;
+    reg [9:0] bdx, bdy;
+    reg [3:0] ad;
+    always @* begin
+        pb_hit = 0; pb_c = 0; kb_hit = 0; kb_c = 0;
+        for (i = 0; i < 24; i = i + 1) begin
+            bdx = wx - b_x_flat[10*i +: 10];
+            bdy = wy - b_y_flat[10*i +: 10];
+            if (b_alive_flat[i]) begin
+                if (b_kind_flat[3*i +: 3] == 3'd3 || b_kind_flat[3*i +: 3] == 3'd4) begin
+                    // 12x12 laser / fireball
+                    ad = (bdx[3:0] < 6 ? 4'd5 - bdx[3:0] : bdx[3:0] - 4'd6) + (bdy[3:0] < 6 ? 4'd5 - bdy[3:0] : bdy[3:0] - 4'd6);
+                    if (bdx < 12 && bdy < 12 && ad <= 4'd7) begin
+                        pb_hit = 1;
+                        if (b_kind_flat[3*i +: 3] == 3'd3) pb_c = (ad <= 4'd3) ? 12'hEFF : 12'h3DF;
+                        else pb_c = (ad <= 4'd2) ? 12'hFF8 : (ad <= 4'd4) ? 12'hFA2 : (frame_cnt[1] ? 12'hF42 : 12'hC21);
+                    end
+                end else if (bdx < 8 && bdy < 8 && bmask8(bdx[2:0], bdy[2:0])) begin
+                    pb_hit = 1;
+                    case (b_kind_flat[3*i +: 3])
+                        3'd1:    pb_c = (bdx[2:1] == 2'd1 || bdx[2:1] == 2'd2) && (bdy[2:1] == 2'd1 || bdy[2:1] == 2'd2) ? 12'hFC6 : 12'hE72;
+                        3'd2:    pb_c = (bdx[2:1] == 2'd1 || bdx[2:1] == 2'd2) && (bdy[2:1] == 2'd1 || bdy[2:1] == 2'd2) ? 12'hFFF : 12'hFE5;
+                        3'd5:    pb_c = (bdx[2:1] == 2'd1 || bdx[2:1] == 2'd2) && (bdy[2:1] == 2'd1 || bdy[2:1] == 2'd2) ? 12'hFDF : 12'hB5F;
+                        default: pb_c = (bdx[2:1] == 2'd1 || bdx[2:1] == 2'd2) && (bdy[2:1] == 2'd1 || bdy[2:1] == 2'd2) ? 12'hFFE : 12'hFC2;
+                    endcase
+                end
+            end
+        end
+        for (i = 0; i < 32; i = i + 1) begin
+            bdx = wx - k_x_flat[10*i +: 10];
+            bdy = wy - k_y_flat[10*i +: 10];
+            if (k_alive_flat[i]) begin
+                if (k_big_flat[i]) begin
+                    ad = (bdx[3:0] < 6 ? 4'd5 - bdx[3:0] : bdx[3:0] - 4'd6) + (bdy[3:0] < 6 ? 4'd5 - bdy[3:0] : bdy[3:0] - 4'd6);
+                    if (bdx < 12 && bdy < 12 && ad <= 4'd7) begin
+                        kb_hit = 1; kb_c = (ad <= 4'd2) ? 12'hFDF : (ad <= 4'd5) ? 12'hC5F : 12'h82C;
+                    end
+                end else if (bdx < 8 && bdy < 8 && bmask8(bdx[2:0], bdy[2:0])) begin
+                    kb_hit = 1;
+                    kb_c = (bdx[2:1] == 2'd1 || bdx[2:1] == 2'd2) && (bdy[2:1] == 2'd1 || bdy[2:1] == 2'd2) ? 12'hFDE : 12'hF36;
+                end
+            end
+        end
+    end
+
+    // ---------------- particles and effects ----------------
+    reg       fx_hit; reg [11:0] fx_c;
+    reg [9:0] fdx, fdy, fd, fr;
+    always @* begin
+        fx_hit = 0; fx_c = 0;
+        // summoning circles under enemies that are appearing
+        for (i = 0; i < 8; i = i + 1) begin
+            fdx = absd(wx, e_x_flat[10*i +: 10] + 10'd16);
+            fdy = absd(wy, e_y_flat[10*i +: 10] + 10'd20);
+            fd  = odist(fdx, {fdy[8:0], 1'b0} > 10'd1000 ? 10'd1000 : {fdy[8:0], 1'b0});
+            if (e_alive_flat[i] && e_summon_flat[i]) begin
+                if (fd >= 10'd13 && fd < 10'd16) begin fx_hit = 1; fx_c = 12'hC6F; end
+                else if (fd < 10'd13 && (fdx[2:0] == frame_cnt[2:0] || fdy[2:0] == frame_cnt[3:1])) begin fx_hit = 1; fx_c = 12'h93D; end
+            end
+        end
+        // portal: animated rainbow tunnel
+        for (i = 0; i < 8; i = i + 1) begin
+            fdx = absd(wx, i_x_flat[10*i +: 10] + 10'd16);
+            fdy = absd(wy, i_y_flat[10*i +: 10] + 10'd16);
+            fd  = odist(fdx, fdy);
+            if (i_alive_flat[i] && i_type_flat[3*i +: 3] == 3'd7 && fd < 10'd30) begin
+                fx_hit = 1;
+                fx_c = (fd[1:0] == 2'd0) ? 12'hFFF : rainbow(fd[4:2] - frame_cnt[4:2]);
+                if (fd < 10'd6) fx_c = 12'hFFF;
+            end
+        end
+        // muzzle flash at the gun barrel
+        for (i = 0; i < 2; i = i + 1) begin
+            fdx = absd(wx, p_left_flat[i] ? p_x_flat[10*i +: 10] - 10'd12 : p_x_flat[10*i +: 10] + 10'd44);
+            fdy = absd(wy, p_y_flat[10*i +: 10] + 10'd12);
+            if (p_alive_flat[i] && p_muz_flat[i] && odist(fdx, fdy) < 10'd6) begin
+                fx_hit = 1; fx_c = (odist(fdx, fdy) < 10'd3) ? 12'hFFF : 12'hFE6;
+            end
+        end
+        // particles: sparks and expanding rings
+        for (i = 0; i < 16; i = i + 1) begin
+            if (f_alive_flat[i]) begin
+                fdx = absd(wx, f_x_flat[10*i +: 10]);
+                fdy = absd(wy, f_y_flat[10*i +: 10]);
+                fd  = odist(fdx, fdy);
+                case (f_kind_flat[2*i +: 2])
+                    2'd0: if (fdx < 2 || (fdx < 3 && fdy < 2)) begin
+                        if (fdy < 3) begin
+                            fx_hit = 1;
+                            fx_c = fxcol(f_col_flat[4*i +: 4], i[2:0] + frame_cnt[2:0]);
+                            if (f_life_flat[5*i +: 5] < 5'd4) fx_c = halfc(fx_c);
+                        end
+                    end
+                    2'd1: begin
+                        fr = {5'b0, 5'd15 - f_life_flat[5*i +: 5]};
+                        fr = fr + {fr[8:0], 1'b0};                       // radius = 3 * age
+                        if (fd <= fr && fd + 10'd3 > fr) begin
+                            fx_hit = 1; fx_c = fxcol(f_col_flat[4*i +: 4], fd[4:2] + frame_cnt[2:0]);
+                        end
+                    end
+                    default: begin
+                        fr = {3'b0, 5'd25 - f_life_flat[5*i +: 5], 2'b0};   // radius = 4 * age
+                        if (fd <= fr && fd + 10'd4 > fr) begin
+                            fx_hit = 1; fx_c = rainbow(fd[5:3] + frame_cnt[2:0]);
+                        end
+                    end
+                endcase
+            end
+        end
+    end
+
+    // ---------------- HUD (top strip, not shaken) ----------------
+    reg       hud; reg [11:0] hud_c;
+    reg [9:0] hx;
+    reg [7:0] en;
+    always @* begin
+        hud = (y < 10'd32); hud_c = 12'h112;
+        if (y == 10'd31) hud_c = 12'h446;
+        for (i = 0; i < 2; i = i + 1) begin
+            hx = x - (i ? 10'd200 : 10'd0);
+            en = p_en_flat[8*i +: 8];
+            if ((i == 0 || two_p) && hx < 10'd196 && state != ST_TITLE) begin
+                // panel frame
+                if (hx >= 10'd4 && hx < 10'd136 && y >= 10'd2 && y < 10'd30) hud_c = 12'h223;
+                // HP (red), shield (grey), energy (blue)
+                if (hx >= 10'd28 && hx < 10'd124 && y >= 10'd4 && y < 10'd10)
+                    hud_c = ((hx - 10'd28) >> 4 < {7'b0, p_hp_flat[3*i +: 3]}) ? ((hx[3:0] == 4'd11) ? 12'h811 : 12'hE33) : 12'h411;
+                if (hx >= 10'd28 && hx < 10'd124 && y >= 10'd13 && y < 10'd19)
+                    hud_c = ((hx - 10'd28) < ({3'b0, p_sh_flat[3*i +: 3], 4'b0} + {4'b0, p_sh_flat[3*i +: 3], 3'b0})) ?
+                            ((hx == 10'd51 || hx == 10'd75 || hx == 10'd99) ? 12'h667 : 12'hBBC) : 12'h334;
+                if (hx >= 10'd28 && hx < 10'd128 && y >= 10'd22 && y < 10'd28)
+                    hud_c = ((hx - 10'd28) < {3'b0, en[7:1]}) ? ((y == 10'd22) ? 12'hAEF : 12'h4AF) : 12'h123;
+                // label dots
+                if (hx >= 10'd10 && hx < 10'd22 && y >= 10'd4 && y < 10'd10)  hud_c = 12'hE33;
+                if (hx >= 10'd10 && hx < 10'd22 && y >= 10'd13 && y < 10'd19) hud_c = 12'hBBC;
+                if (hx >= 10'd10 && hx < 10'd22 && y >= 10'd22 && y < 10'd28) hud_c = 12'h4AF;
+                if (hx >= 10'd6 && hx < 10'd8 && y >= 10'd4 && y < 10'd28) hud_c = i ? 12'hF84 : 12'h48E;
+                // weapon box
+                if (hx >= 10'd138 && hx < 10'd174 && (y == 10'd1 || y == 10'd30 || hx == 10'd138 || hx == 10'd173) && y < 10'd31)
+                    hud_c = 12'h889;
+            end
+        end
+    end
+
+    // ---------------- text ----------------
+    // small text: 8x8 font x2 -> 16x16 cells, grid starts at y = 8
+    // big text  : 8x8 font x4 -> 32x32 cells, optional 16 px offset to centre odd lengths
+    wire [9:0] ys    = y - 10'd8;
+    wire [5:0] s_col = x[9:4];
+    wire [4:0] s_row = ys[8:4];
+    reg        b_odd;
+    wire [9:0] xb    = x - (b_odd ? 10'd16 : 10'd0);
+    wire [4:0] b_col = xb[9:5];
+    wire [3:0] b_row = y[8:5];
+
+    reg [7:0]  s_ch; reg [11:0] s_color;
+    reg [7:0]  b_ch; reg [11:0] b_color; reg b_rain;
+    reg        hp_bar;  reg [11:0] hp_bar_c;
+    reg [2:0]  bw; reg [1:0] blv;
+    always @* begin
+        s_ch = 0; s_color = 12'hEEF; b_ch = 0; b_color = 12'hFC3; b_rain = 0; b_odd = 0;
+        hp_bar = 0; hp_bar_c = 0;
+        bw = banner_arg[2:0]; blv = banner_arg[4:3];
         case (state)
         ST_TITLE: begin
-            if (b_row == 4'd3 && b_col >= 3 && b_col < 17)
-                b_ch = sch("SILICON KNIGHT", 14, b_col - 3);
-            if (s_row == 5'd14 && s_col >= 12 && s_col < 29) begin
-                s_ch = sch("A DUNGEON SHOOTER", 17, s_col - 12); s_color = C_GREY; end
-            if (s_row == 5'd16 && s_col >= 10 && s_col < 29 && frame_cnt[5]) begin
-                s_ch = sch("PRESS BTNC TO START", 19, s_col - 10); s_color = C_WHITE; end
-            if (s_row == 5'd19 && s_col >= 9 && s_col < 31) begin
-                s_ch = sch("SW0 OFF: 1P  BUTTONS  ", 22, s_col - 9); s_color = C_P1; end
-            if (s_row == 5'd20 && s_col >= 9 && s_col < 31) begin
-                s_ch = sch("SW0 ON : 2P  GAMEPADS ", 22, s_col - 9); s_color = C_P2; end
-            if (s_row == 5'd22 && s_col >= 9 && s_col < 31) begin
-                s_ch = sch("SW1    : AUTO-AIM     ", 22, s_col - 9); s_color = C_GREY; end
-            if (s_row == 5'd26 && s_col >= 13 && s_col < 22) begin
-                s_ch = sch("HI-SCORE ", 9, s_col - 13); s_color = C_GREY; end
-            if (s_row == 5'd26 && s_col >= 22 && s_col < 26) begin
-                s_ch = digit(hiscore[4*(25 - s_col) +: 4]); s_color = C_GOLD; end
+            if (b_row == 4'd2 && b_col >= 3 && b_col < 17) begin b_ch = sch("SILICON KNIGHT", 14, b_col - 3); b_rain = 1; end
+            if (s_row == 5'd7 && s_col >= 11 && s_col < 29) begin s_ch = sch("A SOUL-KNIGHT-LIKE", 18, s_col - 11); s_color = 12'h99A; end
+            if (s_row == 5'd18 && s_col >= 10 && s_col < 29 && frame_cnt[5]) s_ch = sch("PRESS BTNC TO START", 19, s_col - 10);
+            if (s_row == 5'd20 && s_col >= 8 && s_col < 32) begin s_ch = sch("SW0 OFF:1P  ON:2P PADS  ", 24, s_col - 8); s_color = 12'h8BF; end
+            if (s_row == 5'd21 && s_col >= 8 && s_col < 32) begin s_ch = sch("SW1 AUTO-AIM  SW2 SWAP  ", 24, s_col - 8); s_color = 12'h8BF; end
+            if (s_row == 5'd25 && s_col >= 13 && s_col < 22) begin s_ch = sch("HI-SCORE ", 9, s_col - 13); s_color = 12'h99A; end
+            if (s_row == 5'd25 && s_col >= 22 && s_col < 26) begin s_ch = digit(hiscore[4*(25 - s_col) +: 4]); s_color = 12'hFC3; end
         end
         default: begin
-            // ---------------- HUD (row 0) ----------------
+            // ---- HUD: floor-room and score ----
             if (s_row == 5'd0) begin
-                if (s_col == 1 || s_col == 2) begin
-                    s_ch = sch("P1", 2, s_col - 1); s_color = C_P1; end
-                if (s_col >= 3 && s_col < 9) begin
-                    s_ch = heart(hp0, s_col - 3); s_color = (s_ch == 8'h01) ? C_HEART : C_HEART_E; end
-                if (two_p && (s_col == 10 || s_col == 11)) begin
-                    s_ch = sch("P2", 2, s_col - 10); s_color = C_P2; end
-                if (two_p && s_col >= 12 && s_col < 18) begin
-                    s_ch = heart(hp1, s_col - 12); s_color = (s_ch == 8'h01) ? C_HEART : C_HEART_E; end
-                if (auto_aim && s_col >= 19 && s_col < 22) begin
-                    s_ch = sch("AIM", 3, s_col - 19); s_color = C_GREY; end
-                if (s_col >= 23 && s_col < 28) s_ch = sch("SCORE", 5, s_col - 23);
-                if (s_col >= 29 && s_col < 33) begin
-                    s_ch = digit(score[4*(32 - s_col) +: 4]); s_color = C_GOLD; end
-                if (s_col >= 34 && s_col < 38) s_ch = sch("ROOM", 4, s_col - 34);
-                if (s_col >= 38 && s_col < 40) begin
-                    s_ch = digit(room_bcd[4*(39 - s_col) +: 4]); s_color = C_GOLD; end
+                if (s_col == 6'd26) begin s_ch = digit(floor_n);           s_color = 12'hFC3; end
+                if (s_col == 6'd27) begin s_ch = 8'h2D;                    s_color = 12'hFC3; end
+                if (s_col == 6'd28) begin s_ch = digit({1'b0, room_idx});  s_color = 12'hFC3; end
+                if (s_col >= 30 && s_col < 35) s_ch = sch("SCORE", 5, s_col - 30);
+                if (s_col >= 35 && s_col < 39) begin s_ch = digit(score[4*(38 - s_col) +: 4]); s_color = 12'hFC3; end
+                if (!two_p && auto_aim && s_col >= 13 && s_col < 21) begin s_ch = sch("AUTO-AIM", 8, s_col - 13); s_color = 12'h667; end
             end
-            // ---------------- banners ----------------
-            if (state == ST_PLAY) begin
-                if (banner != 0 && s_row == 5'd8 && s_col >= 16 && s_col < 23) begin
-                    s_ch = (s_col < 21) ? sch("ROOM ", 5, s_col - 16) : digit(room_bcd[4*(22 - s_col) +: 4]);
-                    s_color = C_GOLD; end
-                if (room_clear && s_row == 5'd3 && s_col >= 11 && s_col < 29 && frame_cnt[4]) begin
-                    s_ch = sch("ROOM CLEAR!  GO >>", 18, s_col - 11); s_color = C_GOLD; end
-                if (paused && b_row == 4'd6 && b_col >= 7 && b_col < 13)
-                    b_ch = sch("PAUSED", 6, b_col - 7);
+            // weapon level in the HUD
+            if (y >= 10'd8 && y < 10'd24) begin
+                if (s_col == 6'd11 && p_wpn_flat[2:0] != 3'd7) begin s_ch = digit({2'b0, p_wlv_flat[1:0]} + 4'd1); s_color = 12'hFE6; end
+                if (two_p && s_col == 6'd24 && p_wpn_flat[5:3] != 3'd7) begin s_ch = digit({2'b0, p_wlv_flat[3:2]} + 4'd1); s_color = 12'hFE6; end
             end
-            // ---------------- game over panel ----------------
+            // ---- boss health bar ----
+            if (boss_alive && state == ST_PLAY) begin
+                if (s_row == 5'd27 && s_col >= 13 && s_col < 26) begin s_ch = sch("CRYSTAL GOLEM", 13, s_col - 13); s_color = 12'hF8A; end
+                if (y >= 10'd466 && y < 10'd474 && x >= 10'd160 && x < 10'd480) begin
+                    hp_bar = 1;
+                    hp_bar_c = (({1'b0, x - 10'd160} * {1'b0, boss_maxhp}) < ({1'b0, boss_hp, 8'b0} + {3'b0, boss_hp, 6'b0})) ?
+                               ((y == 10'd466) ? 12'hF9A : 12'hE24) : 12'h301;
+                    if (x == 10'd160 || x == 10'd479 || y == 10'd466 || y == 10'd473) hp_bar_c = (y == 10'd466) ? hp_bar_c : 12'hFFF;
+                end
+            end
+            // ---- banners ----
+            if (state == ST_PLAY && banner_t != 0) begin
+                case (banner_kind)
+                3'd1: begin                                     // room "1-3"
+                    b_odd = 1;
+                    if (b_row == 4'd4 && b_col >= 8 && b_col < 11)
+                        b_ch = (b_col == 8) ? digit(floor_n) : (b_col == 9) ? 8'h2D : digit({1'b0, room_idx});
+                end
+                3'd2: begin                                     // boss
+                    b_odd = 1;
+                    if (b_row == 4'd4 && b_col >= 3 && b_col < 16) begin b_ch = sch("CRYSTAL GOLEM", 13, b_col - 3); b_color = 12'hF6A; end
+                    if (s_row == 5'd6 && s_col >= 16 && s_col < 24 && frame_cnt[3]) begin s_ch = sch("! BOSS !", 8, s_col - 16); s_color = 12'hF44; end
+                end
+                3'd3: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 5 && b_col < 14) begin b_ch = sch("TREASURE!", 9, b_col - 5); b_rain = 1; end end
+                3'd4: begin if (b_row == 4'd4 && b_col >= 7 && b_col < 13) begin b_ch = sch("SHRINE", 6, b_col - 7); b_color = 12'h8EF; end
+                            if (s_row == 5'd10 && s_col >= 12 && s_col < 28) begin s_ch = sch("TOUCH TO RESTORE", 16, s_col - 12); s_color = 12'h8EF; end end
+                3'd5: begin                                     // weapon name, rainbow
+                    b_rain = 1;
+                    case (bw)
+                        3'd0: begin b_odd = 0; if (b_row == 4'd4 && b_col >= 7 && b_col < 13) b_ch = sch("PISTOL", 6, b_col - 7); end
+                        3'd1: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 6 && b_col < 13) b_ch = sch("SHOTGUN", 7, b_col - 6); end
+                        3'd2: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 6 && b_col < 13) b_ch = sch("UZI SMG", 7, b_col - 6); end
+                        3'd3: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 7 && b_col < 12) b_ch = sch("LASER", 5, b_col - 7); end
+                        3'd4: begin b_odd = 0; if (b_row == 4'd4 && b_col >= 5 && b_col < 15) b_ch = sch("FIRE STAFF", 10, b_col - 5); end
+                        default: begin b_odd = 0; if (b_row == 4'd4 && b_col >= 5 && b_col < 15) b_ch = sch("NOVA STAFF", 10, b_col - 5); end
+                    endcase
+                    if (s_row == 5'd10 && s_col >= 17 && s_col < 23) begin
+                        s_ch = (s_col == 6'd22) ? digit({2'b0, blv} + 4'd1) : sch("LEVEL ", 6, s_col - 17);
+                        s_color = rainbow(s_col[2:0] + frame_cnt[3:1]);
+                    end
+                end
+                3'd6: begin if (b_row == 4'd4 && b_col >= 7 && b_col < 13) begin b_ch = sch("CLEAR!", 6, b_col - 7); b_color = 12'h8F8; end end
+                default: begin
+                    if (b_row == 4'd4 && b_col >= 6 && b_col < 14) begin b_ch = sch("VICTORY!", 8, b_col - 6); b_rain = 1; end
+                    if (s_row == 5'd10 && s_col >= 12 && s_col < 28) begin s_ch = sch("ENTER THE PORTAL", 16, s_col - 12); s_color = 12'hFC3; end
+                end
+                endcase
+            end
+            if (state == ST_PLAY && paused && b_row == 4'd6 && b_col >= 7 && b_col < 13) b_ch = sch("PAUSED", 6, b_col - 7);
+            // ---- game over panel ----
             if (state == ST_OVER) begin
-                if (b_row == 4'd4 && b_col >= 5 && b_col < 15)
-                    b_ch = sch("GAME OVER!", 10, b_col - 5);
-                if (s_row == 5'd14 && s_col >= 15 && s_col < 21) s_ch = sch("SCORE ", 6, s_col - 15);
-                if (s_row == 5'd14 && s_col >= 21 && s_col < 25) begin
-                    s_ch = digit(score[4*(24 - s_col) +: 4]); s_color = C_GOLD; end
-                if (s_row == 5'd16 && s_col >= 12 && s_col < 21) s_ch = sch("HI-SCORE ", 9, s_col - 12);
-                if (s_row == 5'd16 && s_col >= 21 && s_col < 25) begin
-                    s_ch = digit(hiscore[4*(24 - s_col) +: 4]); s_color = C_GOLD; end
-                if (s_row == 5'd18 && s_col >= 15 && s_col < 21) s_ch = sch("ROOMS ", 6, s_col - 15);
-                if (s_row == 5'd18 && s_col >= 21 && s_col < 25) begin
-                    s_ch = digit(room_bcd[4*(24 - s_col) +: 4]); s_color = C_GOLD; end
-                if (s_row == 5'd21 && s_col >= 10 && s_col < 30 && frame_cnt[5]) begin
-                    s_ch = sch("PRESS BTNC FOR TITLE", 20, s_col - 10); s_color = C_GREY; end
+                if (b_row == 4'd4 && b_col >= 5 && b_col < 15) b_ch = sch("GAME OVER!", 10, b_col - 5);
+                if (s_row == 5'd14 && s_col >= 15 && s_col < 21) s_ch = sch("FLOOR ", 6, s_col - 15);
+                if (s_row == 5'd14 && s_col >= 21 && s_col < 24) begin
+                    s_ch = (s_col == 21) ? digit(floor_n) : (s_col == 22) ? 8'h2D : digit({1'b0, room_idx}); s_color = 12'hFC3; end
+                if (s_row == 5'd16 && s_col >= 15 && s_col < 21) s_ch = sch("SCORE ", 6, s_col - 15);
+                if (s_row == 5'd16 && s_col >= 21 && s_col < 25) begin s_ch = digit(score[4*(24 - s_col) +: 4]); s_color = 12'hFC3; end
+                if (s_row == 5'd18 && s_col >= 12 && s_col < 21) s_ch = sch("HI-SCORE ", 9, s_col - 12);
+                if (s_row == 5'd18 && s_col >= 21 && s_col < 25) begin s_ch = digit(hiscore[4*(24 - s_col) +: 4]); s_color = 12'hFC3; end
+                if (s_row == 5'd21 && s_col >= 10 && s_col < 30 && frame_cnt[5]) begin s_ch = sch("PRESS BTNC FOR TITLE", 20, s_col - 10); s_color = 12'h99A; end
             end
         end
         endcase
     end
 
-    wire [7:0] s_bits, b_bits;
-    font_rom font_s (.ch(s_ch), .row(ys[3:1]),  .bits(s_bits));
-    font_rom font_b (.ch(b_ch), .row(y[4:2]),   .bits(b_bits));
-    wire s_on = (y >= 10'd8) && (s_ch != 8'h00) && s_bits[3'd7 - x[3:1]];
-    wire b_on = (b_ch != 8'h00) && b_bits[3'd7 - x[4:2]];
-    // title decoration: a knight and a slime drawn at 2x scale
-    wire [1:0] dec_px, dec2_px;
-    sprite_rom spr_d1 (.id(2'd0), .row(y[4:1] - 4'd8), .col(x[4:1]),         .px(dec_px));
-    sprite_rom spr_d2 (.id(2'd1), .row(y[4:1] - 4'd8), .col(x[4:1] - 4'd8),  .px(dec2_px));
-
-    // =====================================================================
-    // Compose the final colour
-    // =====================================================================
-    reg [11:0] c, game_c;
+    // ---------------- title screen decorations (use the character ports) ----------------
+    reg       t1_hit, t2_hit; reg [4:0] t1_id, t2_id; reg [3:0] t1_row, t1_col, t2_row, t2_col; reg [2:0] t1_main, t2_main;
+    reg [9:0] tdx;
     always @* begin
-        // ----- game world -----
-        game_c = tile_c;
-        if (en_hit && en_px != 2'd0) begin
-            case (en_px)
-                2'd1: game_c = e_flash_flat[en_sel] ? C_WHITE :
-                               (en_type == 2'd0) ? C_SLIME : (en_type == 2'd1) ? C_EYE : C_BRUTE;
-                2'd2: game_c = C_DARK;
-                default: game_c = C_WHITE;
+        t1_hit = 0; t2_hit = 0; t1_id = 0; t2_id = 0; t1_row = 0; t1_col = 0; t2_row = 0; t2_col = 0; t1_main = 0; t2_main = 0;
+        tdx = x - 10'd96;
+        if (y >= 10'd168 && y < 10'd200 && x >= 10'd96 && x < 10'd544) begin
+            // a parade of 14 sprites at 2x: knights, enemies, chest and weapons
+            t1_row = y[4:1] - 4'd4;          // (y - 168) / 2 ; 168 = 5*32 + 8
+            t1_col = tdx[4:1];
+            t1_hit = 1;
+            case (tdx[8:5])
+                4'd0: begin t1_id = 5'd0;  t1_main = 3'd0; end
+                4'd1: begin t1_id = 5'd16; t1_main = 3'd7; end
+                4'd2: begin t1_id = 5'd1;  t1_main = 3'd1; end
+                4'd3: begin t1_id = 5'd15; t1_main = 3'd7; end
+                4'd5: begin t1_id = {4'd1, frame_cnt[4]}; t1_main = 3'd2; end
+                4'd6: begin t1_id = 5'd4 + {4'd0, frame_cnt[4]}; t1_main = 3'd3; end
+                4'd7: begin t1_id = 5'd8 + {4'd0, frame_cnt[2]}; t1_main = 3'd5; end
+                4'd8: begin t1_id = 5'd6 + {4'd0, frame_cnt[4]}; t1_main = 3'd4; end
+                4'd10: begin t1_id = 5'd12; t1_main = 3'd7; end
+                4'd11: begin t1_id = 5'd18; t1_main = 3'd7; end
+                4'd12: begin t1_id = 5'd19; t1_main = 3'd7; end
+                4'd13: begin t1_id = 5'd17; t1_main = 3'd7; end
+                default: t1_hit = 0;
             endcase
         end
-        if (pl_hit && pl_px != 2'd0) begin
-            case (pl_px)
-                2'd1: game_c = pl_sel ? C_P2 : C_P1;
-                2'd2: game_c = C_DARK;
-                default: game_c = C_SKIN;
-            endcase
+        // the boss, big, under the title
+        tdx = x - 10'd288;
+        if (y >= 10'd216 && y < 10'd280 && x >= 10'd288 && x < 10'd352) begin
+            t2_hit = 1; t2_id = 5'd10 + {4'b0, frame_cnt[4]}; t2_main = 3'd6;
+            t2_row = ((y - 10'd216) >> 2); t2_col = tdx[5:2];
         end
-        if (pb_hit) game_c = pb_own ? C_B2 : C_B1;
-        if (kb_hit) game_c = C_EBUL;
-        if (y < 10'd32) game_c = (y == 10'd31) ? 12'h446 : C_HUD;     // HUD strip
+    end
 
-        // ----- per screen -----
-        case (state)
-            ST_TITLE: begin
-                // dark background with a faint tile pattern and a gold frame
-                c = (x[4] ^ y[4]) ? 12'h112 : 12'h001;
-                if (y >= 64 && y < 68 && x >= 64 && x < 576)   c = C_GOLD;
-                if (y >= 156 && y < 160 && x >= 64 && x < 576) c = C_GOLD;
-                // a knight and a slime decorate the title
-                if (x >= 288 && x < 320 && y >= 176 && y < 208 && dec_px != 2'd0)
-                    c = (dec_px == 2'd1) ? C_P1 : (dec_px == 2'd2) ? C_DARK : C_SKIN;
-                if (x >= 336 && x < 368 && y >= 176 && y < 208 && dec2_px != 2'd0)
-                    c = (dec2_px == 2'd1) ? C_SLIME : (dec2_px == 2'd2) ? C_DARK : C_WHITE;
-            end
-            ST_OVER: begin
-                c = {1'b0, game_c[11:9], 1'b0, game_c[7:5], 1'b0, game_c[3:1]};   // dimmed world
-                if (y >= 112 && y < 368 && x >= 128 && x < 512)
-                    c = (y < 116 || y >= 364 || x < 132 || x >= 508) ? C_GOLD : 12'h102;
-            end
-            default: c = paused ? {1'b0, game_c[11:9], 1'b0, game_c[7:5], 1'b0, game_c[3:1]} : game_c;
-        endcase
+    // =====================================================================
+    // Stage A -> B registers
+    // =====================================================================
+    reg        a_active; reg [9:0] a_x, a_y; reg [1:0] a_state;
+    reg [11:0] a_tile; reg a_shadow;
+    reg        a_c1, a_c2; reg [4:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [2:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
+    reg        a_w; reg [4:0] a_wid; reg [3:0] a_wr, a_wc;
+    reg        a_it; reg [4:0] a_itid; reg [3:0] a_itr, a_itc; reg a_itdim;
+    reg        a_glow; reg [11:0] a_glowc;
+    reg        a_pb; reg [11:0] a_pbc; reg a_kb; reg [11:0] a_kbc;
+    reg        a_fx; reg [11:0] a_fxc;
+    reg        a_hud; reg [11:0] a_hudc;
+    reg        a_hpb; reg [11:0] a_hpbc;
+    reg [7:0]  a_sch; reg [11:0] a_scol; reg [2:0] a_srow, a_sbit; reg a_s_ok;
+    reg [7:0]  a_bch; reg [11:0] a_bcol; reg [2:0] a_brow, a_bbit; reg a_brain;
+    reg [3:0]  a_flash; reg a_dim;
 
-        if (s_on) c = s_color;
-        if (b_on) c = b_color;
-        if (!active) c = C_BLACK;
+    always @(posedge clk) begin
+        a_active <= active; a_x <= x; a_y <= y; a_state <= state;
+        a_tile <= tile_c; a_shadow <= shadow && (state != ST_TITLE);
+        if (state == ST_TITLE) begin
+            a_c1 <= t1_hit; a_c1id <= t1_id; a_c1r <= t1_row; a_c1c <= t1_col; a_c1m <= t1_main; a_c1f <= 0;
+            a_c2 <= t2_hit; a_c2id <= t2_id; a_c2r <= t2_row; a_c2c <= t2_col; a_c2m <= t2_main; a_c2f <= 0;
+            a_w <= 0; a_it <= 0; a_glow <= 0; a_pb <= 0; a_kb <= 0; a_fx <= 0;
+        end else begin
+            a_c1 <= c1_hit && y >= 10'd32; a_c1id <= c1_id; a_c1r <= c1_row; a_c1c <= c1_col; a_c1m <= c1_main; a_c1f <= c1_flash;
+            a_c2 <= c2_hit && y >= 10'd32; a_c2id <= c2_id; a_c2r <= c2_row; a_c2c <= c2_col; a_c2m <= c2_main; a_c2f <= c2_flash;
+            a_w <= w_hit && y >= 10'd32; a_wid <= w_id; a_wr <= w_row; a_wc <= w_col;
+            a_it <= it_hit; a_itid <= it_id; a_itr <= it_row; a_itc <= it_col; a_itdim <= it_dim;
+            a_glow <= glow && y >= 10'd32; a_glowc <= glow_c;
+            a_pb <= pb_hit && y >= 10'd32; a_pbc <= pb_c; a_kb <= kb_hit && y >= 10'd32; a_kbc <= kb_c;
+            a_fx <= fx_hit && y >= 10'd32; a_fxc <= fx_c;
+        end
+        a_hud <= hud && state != ST_TITLE; a_hudc <= hud_c;
+        a_hpb <= hp_bar; a_hpbc <= hp_bar_c;
+        a_sch <= s_ch; a_scol <= s_color; a_srow <= ys[3:1]; a_sbit <= 3'd7 - x[3:1]; a_s_ok <= (y >= 10'd8);
+        a_bch <= b_ch; a_bcol <= b_color; a_brow <= y[4:2]; a_bbit <= 3'd7 - xb[4:2]; a_brain <= b_rain;
+        a_flash <= flash_t;
+        a_dim <= (state == ST_OVER) || (state == ST_PLAY && paused);
+    end
+
+    // =====================================================================
+    // STAGE B: ROM lookups and layer composition
+    // =====================================================================
+    wire [3:0] c1_px, c2_px, w_px, it_px;
+    sprite_rom r_c1 (.id(a_c1id), .row(a_c1r), .col(a_c1c), .px(c1_px));
+    sprite_rom r_c2 (.id(a_c2id), .row(a_c2r), .col(a_c2c), .px(c2_px));
+    sprite_rom r_w  (.id(a_wid),  .row(a_wr),  .col(a_wc),  .px(w_px));
+    sprite_rom r_it (.id(a_itid), .row(a_itr), .col(a_itc), .px(it_px));
+    wire [11:0] c1_rgb, c2_rgb, w_rgb, it_rgb;
+    palette p_c1 (.idx(c1_px), .main_sel(a_c1m), .rgb(c1_rgb));
+    palette p_c2 (.idx(c2_px), .main_sel(a_c2m), .rgb(c2_rgb));
+    palette p_w  (.idx(w_px),  .main_sel(3'd7),  .rgb(w_rgb));
+    palette p_it (.idx(it_px), .main_sel(3'd7),  .rgb(it_rgb));
+
+    wire [7:0] s_bits, b_bits, b_bits_up;
+    font_rom f_s  (.ch(a_sch), .row(a_srow),        .bits(s_bits));
+    font_rom f_b  (.ch(a_bch), .row(a_brow),        .bits(b_bits));
+    font_rom f_bs (.ch(a_bch), .row(a_brow - 3'd1), .bits(b_bits_up));
+    wire s_on  = a_s_ok && a_sch != 0 && s_bits[a_sbit];
+    wire b_on  = a_bch != 0 && b_bits[a_bbit];
+    // shadow of big text: pixel one font-pixel up-left is lit
+    wire b_sh  = a_bch != 0 && a_brow != 0 && a_bbit != 3'd7 && b_bits_up[a_bbit + 3'd1];
+
+    reg [11:0] c;
+    always @* begin
+        if (a_state == ST_TITLE)
+            c = (a_x[4] ^ a_y[4]) ? 12'h112 : 12'h001;
+        else
+            c = a_shadow ? halfc(a_tile) : a_tile;
+        if (a_state == ST_TITLE && (((a_y >= 10'd56 && a_y < 10'd60) || (a_y >= 10'd140 && a_y < 10'd144)) && a_x >= 10'd64 && a_x < 10'd576))
+            c = 12'hFC3;
+        if (a_glow) c = a_glowc;
+        if (a_it && it_px != 0) c = a_itdim ? halfc(it_rgb) : it_rgb;
+        if (a_c2 && c2_px != 0) c = a_c2f ? 12'hFFF : c2_rgb;
+        if (a_c1 && c1_px != 0) c = a_c1f ? 12'hFFF : c1_rgb;
+        if (a_w && w_px != 0)   c = w_rgb;
+        if (a_pb) c = a_pbc;
+        if (a_kb) c = a_kbc;
+        if (a_fx) c = a_fxc;
+        if (a_dim) c = halfc(c);
+        if (a_hud) begin
+            c = a_hudc;
+            if (a_it && it_px != 0) c = it_rgb;          // weapon icon
+        end
+        if (a_hpb) c = a_hpbc;
+        if (a_state == ST_OVER && a_y >= 10'd112 && a_y < 10'd368 && a_x >= 10'd128 && a_x < 10'd512)
+            c = (a_y < 10'd116 || a_y >= 10'd364 || a_x < 10'd132 || a_x >= 10'd508) ? 12'hFC3 : 12'h102;
+        if (s_on) c = a_scol;
+        if (b_sh && !b_on) c = 12'h000;
+        if (b_on) c = a_brain ? rainbow(a_x[7:5] + a_y[6:4] + frame_cnt[3:1]) : a_bcol;
+        if (a_flash != 0) c = brighten(c, a_flash);
+        if (!a_active) c = 12'h000;
     end
 
     always @(posedge clk) rgb <= c;

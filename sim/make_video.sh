@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 rm -rf sim/video && mkdir -p sim/video
 verilator --binary --timing -DSIM -O3 -Wno-fatal -Wno-lint -Wno-style \
-    --top-module tb_video --Mdir obj_vid sim/tb_video.v src/*.v -j 4 > /dev/null
+    --top-module tb_video -Isim --Mdir obj_vid sim/tb_video.v src/*.v -j 4 > /dev/null
 ./obj_vid/Vtb_video
 # drop frames recorded during reset / cut off at the end
 find sim/video -name '*.ppm' -size -900k -delete

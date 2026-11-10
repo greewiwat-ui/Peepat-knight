@@ -16,6 +16,7 @@ module top #(
     input  wire [15:0] SW,
     output wire [15:0] LED,
     output wire        LED16_R, LED16_G, LED16_B,
+    output wire        LED17_R, LED17_G, LED17_B,
     output wire        CA, CB, CC, CD, CE, CF, CG, DP,
     output wire [7:0]  AN,
     output reg  [3:0]  VGA_R, VGA_G, VGA_B,
@@ -40,15 +41,16 @@ module top #(
     debouncer #(.STABLE_CYCLES(DEBOUNCE_CYCLES)) db_c (.clk(clk), .rst(rst), .din(BTNC), .dout(bc));
 
     // switches are synchronised to the clock
-    reg [1:0] sw0_s, sw1_s, sw15_s;
+    reg [1:0] sw0_s, sw1_s, sw2_s, sw15_s;
     always @(posedge clk) begin
-        sw0_s <= {sw0_s[0], SW[0]};
-        sw1_s <= {sw1_s[0], SW[1]};
+        sw0_s  <= {sw0_s[0],  SW[0]};
+        sw1_s  <= {sw1_s[0],  SW[1]};
+        sw2_s  <= {sw2_s[0],  SW[2]};
         sw15_s <= {sw15_s[0], SW[15]};
     end
-    wire sw0 = sw0_s[1], sw1 = sw1_s[1], sw15 = sw15_s[1];
+    wire sw0 = sw0_s[1], sw1 = sw1_s[1], sw2 = sw2_s[1], sw15 = sw15_s[1];
 
-    wire [5:0] pad_a, pad_b;
+    wire [6:0] pad_a, pad_b;
     wire       pad_a_start, pad_b_start, pad_a_ok, pad_b_ok;
     ps2_controller #(.POLL_CYCLES(PS2_POLL_CYCLES)) pad_ctl_a (
         .clk(clk), .rst(rst), .att(JA_ATT), .cmd(JA_CMD), .sclk(JA_CLK), .dat(JA_DAT),
@@ -57,10 +59,10 @@ module top #(
         .clk(clk), .rst(rst), .att(JB_ATT), .cmd(JB_CMD), .sclk(JB_CLK), .dat(JB_DAT),
         .ctrl(pad_b), .start(pad_b_start), .connected(pad_b_ok));
 
-    wire [5:0] p1_cmd, p2_cmd;
+    wire [6:0] p1_cmd, p2_cmd;
     wire       start;
     input_mux u_mux (
-        .two_player(sw0),
+        .clk(clk), .two_player(sw0), .sw_swap(sw2),
         .btn_u(bu), .btn_d(bd), .btn_l(bl), .btn_r(br), .btn_c(bc),
         .pad_a(pad_a), .pad_b(pad_b), .pad_a_start(pad_a_start), .pad_b_start(pad_b_start),
         .p1_cmd(p1_cmd), .p2_cmd(p2_cmd), .start(start));
@@ -75,73 +77,114 @@ module top #(
     lfsr u_lfsr (.clk(clk), .rst(rst), .q(rnd));
 
     // ---------------- game core ----------------
-    wire [1:0]   state;
-    wire         two_p, door_open, room_clear;
-    wire [2:0]   room_tpl;
-    wire [7:0]   banner, frame_cnt;
-    wire [15:0]  score, hiscore, room_bcd;
+    wire [1:0]   state, room_type;
+    wire         two_p, room_clear;
+    wire [3:0]   floor_n, flash_t, shake_t;
+    wire [2:0]   room_idx, room_tpl, banner_kind;
+    wire [7:0]   door_state, door_dest, banner_t, frame_cnt;
+    wire [4:0]   banner_arg;
+    wire [15:0]  score, hiscore;
     wire [19:0]  p_x, p_y;
-    wire [1:0]   p_alive, p_left, p_blink;
-    wire [5:0]   p_hp;
-    wire [79:0]  e_x, e_y, k_x, k_y;
-    wire [7:0]   e_alive, e_flash, k_alive;
-    wire [15:0]  e_type, b_alive, b_own;
-    wire [159:0] b_x, b_y;
-    wire ev_start, ev_shoot, ev_hit, ev_kill, ev_hurt, ev_clear, ev_over;
+    wire [1:0]   p_alive, p_left, p_move, p_blink, p_muz;
+    wire [5:0]   p_hp, p_sh, p_wpn, p_wpn2;
+    wire [15:0]  p_en;
+    wire [7:0]   p_dir;
+    wire [3:0]   p_wlv;
+    wire [79:0]  e_x, e_y;
+    wire [7:0]   e_alive, e_flash, e_summon, e_left;
+    wire [15:0]  e_type;
+    wire [9:0]   boss_x, boss_y;
+    wire         boss_alive, boss_flash;
+    wire [7:0]   boss_hp, boss_maxhp;
+    wire [239:0] b_x, b_y;
+    wire [23:0]  b_alive;
+    wire [71:0]  b_kind;
+    wire [319:0] k_x, k_y;
+    wire [31:0]  k_alive, k_big;
+    wire [159:0] f_x, f_y;
+    wire [15:0]  f_alive;
+    wire [31:0]  f_kind;
+    wire [79:0]  f_life;
+    wire [63:0]  f_col;
+    wire [79:0]  i_x, i_y;
+    wire [7:0]   i_alive;
+    wire [23:0]  i_type;
+    wire [39:0]  i_data;
+    wire ev_start, ev_shoot, ev_hit, ev_kill, ev_hurt, ev_clear, ev_over, ev_power, ev_boom, ev_open;
 
     game_core u_game (
         .clk(clk), .rst(rst), .frame_tick(frame_tick),
         .p1_cmd(p1_cmd), .p2_cmd(p2_cmd), .start_btn(start),
         .two_player_sw(sw0), .auto_aim(sw1), .pause(sw15), .rnd(rnd),
-        .state(state), .two_p(two_p), .room_tpl(room_tpl), .door_open(door_open),
-        .room_clear(room_clear), .banner(banner), .score(score), .hiscore(hiscore),
-        .room_bcd(room_bcd), .frame_cnt(frame_cnt),
-        .p_x_flat(p_x), .p_y_flat(p_y), .p_alive_flat(p_alive), .p_hp_flat(p_hp),
-        .p_left_flat(p_left), .p_blink_flat(p_blink),
+        .state(state), .two_p(two_p), .floor_n(floor_n), .room_idx(room_idx), .room_type(room_type),
+        .room_tpl(room_tpl), .door_state(door_state), .door_dest(door_dest), .room_clear(room_clear),
+        .banner_t(banner_t), .banner_kind(banner_kind), .banner_arg(banner_arg),
+        .flash_t(flash_t), .shake_t(shake_t), .score(score), .hiscore(hiscore), .frame_cnt(frame_cnt),
+        .p_x_flat(p_x), .p_y_flat(p_y), .p_alive_flat(p_alive), .p_hp_flat(p_hp), .p_sh_flat(p_sh),
+        .p_en_flat(p_en), .p_dir_flat(p_dir), .p_left_flat(p_left), .p_move_flat(p_move),
+        .p_blink_flat(p_blink), .p_wpn_flat(p_wpn), .p_wlv_flat(p_wlv), .p_wpn2_flat(p_wpn2), .p_muz_flat(p_muz),
         .e_x_flat(e_x), .e_y_flat(e_y), .e_alive_flat(e_alive), .e_type_flat(e_type),
-        .e_flash_flat(e_flash),
-        .b_x_flat(b_x), .b_y_flat(b_y), .b_alive_flat(b_alive), .b_own_flat(b_own),
-        .k_x_flat(k_x), .k_y_flat(k_y), .k_alive_flat(k_alive),
-        .ev_start(ev_start), .ev_shoot(ev_shoot), .ev_hit(ev_hit), .ev_kill(ev_kill),
-        .ev_hurt(ev_hurt), .ev_clear(ev_clear), .ev_over(ev_over));
+        .e_flash_flat(e_flash), .e_summon_flat(e_summon), .e_left_flat(e_left),
+        .boss_x(boss_x), .boss_y(boss_y), .boss_alive(boss_alive), .boss_hp(boss_hp),
+        .boss_maxhp(boss_maxhp), .boss_flash(boss_flash),
+        .b_x_flat(b_x), .b_y_flat(b_y), .b_alive_flat(b_alive), .b_kind_flat(b_kind),
+        .k_x_flat(k_x), .k_y_flat(k_y), .k_alive_flat(k_alive), .k_big_flat(k_big),
+        .f_x_flat(f_x), .f_y_flat(f_y), .f_alive_flat(f_alive), .f_kind_flat(f_kind),
+        .f_life_flat(f_life), .f_col_flat(f_col),
+        .i_x_flat(i_x), .i_y_flat(i_y), .i_alive_flat(i_alive), .i_type_flat(i_type), .i_data_flat(i_data),
+        .ev_start(ev_start), .ev_shoot(ev_shoot), .ev_hit(ev_hit), .ev_kill(ev_kill), .ev_hurt(ev_hurt),
+        .ev_clear(ev_clear), .ev_over(ev_over), .ev_power(ev_power), .ev_boom(ev_boom), .ev_open(ev_open));
 
     // ---------------- video ----------------
     wire [11:0] rgb;
     vga_renderer u_render (
         .clk(clk), .x(vx), .y(vy), .active(vactive),
-        .state(state), .two_p(two_p), .room_tpl(room_tpl), .door_open(door_open),
-        .room_clear(room_clear), .banner(banner), .score(score), .hiscore(hiscore),
-        .room_bcd(room_bcd), .frame_cnt(frame_cnt), .paused(sw15), .auto_aim(sw1),
-        .p_x_flat(p_x), .p_y_flat(p_y), .p_alive_flat(p_alive), .p_hp_flat(p_hp),
-        .p_left_flat(p_left), .p_blink_flat(p_blink),
+        .state(state), .two_p(two_p), .floor_n(floor_n), .room_idx(room_idx), .room_type(room_type),
+        .room_tpl(room_tpl), .door_state(door_state), .door_dest(door_dest), .room_clear(room_clear),
+        .banner_t(banner_t), .banner_kind(banner_kind), .banner_arg(banner_arg),
+        .flash_t(flash_t), .shake_t(shake_t), .score(score), .hiscore(hiscore), .frame_cnt(frame_cnt),
+        .paused(sw15), .auto_aim(sw1),
+        .p_x_flat(p_x), .p_y_flat(p_y), .p_alive_flat(p_alive), .p_hp_flat(p_hp), .p_sh_flat(p_sh),
+        .p_en_flat(p_en), .p_dir_flat(p_dir), .p_left_flat(p_left), .p_move_flat(p_move),
+        .p_blink_flat(p_blink), .p_wpn_flat(p_wpn), .p_wlv_flat(p_wlv), .p_wpn2_flat(p_wpn2), .p_muz_flat(p_muz),
         .e_x_flat(e_x), .e_y_flat(e_y), .e_alive_flat(e_alive), .e_type_flat(e_type),
-        .e_flash_flat(e_flash),
-        .b_x_flat(b_x), .b_y_flat(b_y), .b_alive_flat(b_alive), .b_own_flat(b_own),
-        .k_x_flat(k_x), .k_y_flat(k_y), .k_alive_flat(k_alive),
+        .e_flash_flat(e_flash), .e_summon_flat(e_summon), .e_left_flat(e_left),
+        .boss_x(boss_x), .boss_y(boss_y), .boss_alive(boss_alive), .boss_hp(boss_hp),
+        .boss_maxhp(boss_maxhp), .boss_flash(boss_flash),
+        .b_x_flat(b_x), .b_y_flat(b_y), .b_alive_flat(b_alive), .b_kind_flat(b_kind),
+        .k_x_flat(k_x), .k_y_flat(k_y), .k_alive_flat(k_alive), .k_big_flat(k_big),
+        .f_x_flat(f_x), .f_y_flat(f_y), .f_alive_flat(f_alive), .f_kind_flat(f_kind),
+        .f_life_flat(f_life), .f_col_flat(f_col),
+        .i_x_flat(i_x), .i_y_flat(i_y), .i_alive_flat(i_alive), .i_type_flat(i_type), .i_data_flat(i_data),
         .rgb(rgb));
 
-    // The colour passes through two registers (renderer + output register),
-    // so the sync pulses are delayed by two clocks to stay lined up.
-    reg hs_d, vs_d;
+    // The colour passes through three registers (two renderer stages + output
+    // register), so the sync pulses are delayed by three clocks to stay lined up.
+    reg [2:0] hs_d, vs_d;
     always @(posedge clk) begin
-        hs_d   <= hs;   vs_d   <= vs;
-        VGA_HS <= hs_d; VGA_VS <= vs_d;
+        hs_d <= {hs_d[1:0], hs};
+        vs_d <= {vs_d[1:0], vs};
+        VGA_HS <= hs_d[1];
+        VGA_VS <= vs_d[1];
         {VGA_R, VGA_G, VGA_B} <= rgb;
     end
 
     // ---------------- 7-segment, LEDs, sound ----------------
+    // left 4 digits: score, right: floor - room  (e.g. "0128 1-3" shows as 0128 01 03)
     wire [6:0] seg;
-    seg7_driver u_seg (.clk(clk), .rst(rst), .digits({score, room_bcd}),
+    seg7_driver u_seg (.clk(clk), .rst(rst), .digits({score, 4'h0, floor_n, 4'h0, 1'b0, room_idx}),
                        .seg(seg), .dp(DP), .an(AN));
     assign {CG, CF, CE, CD, CC, CB, CA} = seg;
 
     led_ctrl u_led (.clk(clk), .state(state), .room_clear(room_clear),
-                    .sw0(sw0), .sw1(sw1), .sw15(sw15), .two_p(two_p),
-                    .hp1(p_hp[2:0]), .hp2(p_hp[5:3]),
-                    .led(LED), .led16_r(LED16_R), .led16_g(LED16_G), .led16_b(LED16_B));
+                    .sw0(sw0), .sw1(sw1), .sw2(sw2), .sw15(sw15),
+                    .hp1(p_hp[2:0]), .en1(p_en[7:0]), .flash(flash_t),
+                    .led(LED), .led16_r(LED16_R), .led16_g(LED16_G), .led16_b(LED16_B),
+                    .led17_r(LED17_R), .led17_g(LED17_G), .led17_b(LED17_B));
 
     audio_pwm u_audio (.clk(clk), .rst(rst),
                        .ev_start(ev_start), .ev_shoot(ev_shoot), .ev_hit(ev_hit),
-                       .ev_kill(ev_kill), .ev_hurt(ev_hurt), .ev_clear(ev_clear),
-                       .ev_over(ev_over), .aud_pwm(AUD_PWM), .aud_sd(AUD_SD));
+                       .ev_kill(ev_kill), .ev_hurt(ev_hurt), .ev_clear(ev_clear), .ev_over(ev_over),
+                       .ev_power(ev_power), .ev_boom(ev_boom), .ev_open(ev_open),
+                       .aud_pwm(AUD_PWM), .aud_sd(AUD_SD));
 endmodule
