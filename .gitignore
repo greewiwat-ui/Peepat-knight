@@ -6,3 +6,5 @@ build/
 *.jou
 *.log
 vivado*
+obj_vid/
+sim/video/

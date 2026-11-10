@@ -6,6 +6,11 @@ CPE222 Digital Electronics and Logic Design — Final Project.
 Fight through rooms of slimes, eyes and brutes. Clear every enemy to open the exit door,
 walk through it, and a new random room appears. The game gets harder every room.
 
+![gameplay](docs/gameplay.gif)
+
+*Gameplay recorded from the simulation (`sim/make_video.sh`): a scripted player with auto-aim
+clears rooms 1–3 and fights in room 4. Full-quality video: `docs/gameplay.mp4`.*
+
 | Title | Room 1 | Room 2 (random crates) |
 | --- | --- | --- |
 | ![title](docs/title.png) | ![room 1](docs/room1.png) | ![room 2](docs/room2.png) |
@@ -54,6 +59,7 @@ walk through it, and a new random room appears. The game gets harder every room.
   **Brute** (red) is slow but takes 4 hits (from room 4).
 - Touching an enemy or its bullet costs 1 heart and gives 1 second of invincibility.
 - Score: +1 per enemy, +5 per room cleared. The high score is kept until reset.
+- Enemies that get stuck behind crates follow the wall until they find a way around.
 - 2-player: enemies split their attention between the two knights. A fallen partner comes back
   with 2 hearts in the next room. The game ends when both are down.
 
@@ -109,6 +115,7 @@ sim/run_all.sh
 | --- | --- |
 | `sim/tb_vga_sync.v` | 800 clocks per line, 525 lines, 640 visible pixels, sync pulse widths |
 | `sim/tb_ps2_controller.v` | Poll command bytes, button decoding, analog stick, unplugged pad, against a pad model |
+| `sim/tb_enemy_ai.v` | A slime trapped behind a crate wall finds its way around it |
 | `sim/tb_top.v` | Whole system: title → start → clear room 1 → door opens → room 2; 2-player start (`+twoplayer`); losing all HP → game over → title (`+gameover`). Saves frames to `sim/out/` |
 
 The full-game test is built with Verilator (`--binary --timing`); Icarus Verilog also works

@@ -93,6 +93,12 @@ module game_core (
     reg       ealive [0:NE-1];
     reg [6:0] ecd [0:NE-1];   // shooting cooldown
     reg [2:0] eflash [0:NE-1];// flash white after being hit
+    reg [7:0] edet [0:NE-1];  // detour frames left (enemy got stuck on a crate)
+    reg [1:0] edir [0:NE-1];  // detour direction: 0 up, 1 down (around a wall in X),
+                              //                   2 left, 3 right (around a wall in Y)
+    reg [5:0] eblk [0:NE-1];  // frames in a row this enemy has been pushing into a wall
+    reg       xblk;           // the X move of the current enemy was blocked
+    reg       xmoved;         // the current enemy really moved in X
     // player bullets
     reg [9:0] bx [0:NB-1];
     reg [9:0] by [0:NB-1];
@@ -348,7 +354,7 @@ module game_core (
             end
             for (i = 0; i < NE; i = i + 1) begin
                 ex[i] <= 0; ey[i] <= 0; etype[i] <= 0; ehp[i] <= 0;
-                ealive[i] <= 1'b0; ecd[i] <= 0; eflash[i] <= 0;
+                ealive[i] <= 1'b0; ecd[i] <= 0; eflash[i] <= 0; edet[i] <= 0; edir[i] <= 0; eblk[i] <= 0;
             end
             for (i = 0; i < NB; i = i + 1) begin
                 bx[i] <= 0; by[i] <= 0; bdir[i] <= 0; bown[i] <= 0; balive[i] <= 1'b0;
@@ -429,6 +435,8 @@ module game_core (
                             ehp[idx[2:0]]    <= (new_type == 2'd0) ? 3'd1 : (new_type == 2'd1) ? 3'd2 : 3'd4;
                             ecd[idx[2:0]]    <= 7'd60 + {2'b0, rnd[4:0]};
                             eflash[idx[2:0]] <= 3'd0;
+                            edet[idx[2:0]]   <= 8'd0;
+                            eblk[idx[2:0]]   <= 6'd0;
                             ealive[idx[2:0]] <= 1'b1;
                             idx        <= idx + 1'b1;
                             spawn_left <= spawn_left - 1'b1;
@@ -521,15 +529,30 @@ module game_core (
                             2'd1:    sp = (frame_cnt[1:0] == 2'd0) ? 3'd1 : 3'd0;
                             default: sp = frame_cnt[0] ? 3'd1 : 3'd0;
                         endcase
+                        // chase: step toward the target player
                         vx = (tdx >  11'sd1) ?  $signed({2'b0, sp}) :
                              (tdx < -11'sd1) ? -$signed({2'b0, sp}) : 5'sd0;
                         vy = (tdy >  11'sd1) ?  $signed({2'b0, sp}) :
                              (tdy < -11'sd1) ? -$signed({2'b0, sp}) : 5'sd0;
+                        if (edet[idx[2:0]] != 0) begin
+                            // detour (wall following): keep pushing toward the player on
+                            // the blocked axis and slide along the wall on the other axis
+                            if (sp == 3'd0) sp = 3'd1;
+                            case (edir[idx[2:0]])
+                                2'd0:    vy = -$signed({2'b0, sp});
+                                2'd1:    vy =  $signed({2'b0, sp});
+                                2'd2:    vx = -$signed({2'b0, sp});
+                                default: vx =  $signed({2'b0, sp});
+                            endcase
+                            edet[idx[2:0]] <= edet[idx[2:0]] - 1'b1;
+                        end
                         cx <= addv(ex[idx[2:0]], vx); cy <= ey[idx[2:0]]; csmall <= 1'b0;
                         tvy <= vy;
                         sub <= 2'd1;
                     end
                     2'd1: begin
+                        xblk   <= blocked && (cx != ex[idx[2:0]]);
+                        xmoved <= !blocked && (cx != ex[idx[2:0]]);
                         if (!blocked) ex[idx[2:0]] <= cx;
                         else          cx <= ex[idx[2:0]];
                         cy  <= addv(ey[idx[2:0]], tvy);
@@ -537,6 +560,32 @@ module game_core (
                     end
                     default: begin
                         if (!blocked) ey[idx[2:0]] <= cy;
+                        // count how long this enemy keeps pushing into a wall
+                        if (xblk || (blocked && cy != ey[idx[2:0]]))
+                            eblk[idx[2:0]] <= (eblk[idx[2:0]] == 6'd63) ? 6'd63 : eblk[idx[2:0]] + 1'b1;
+                        else
+                            eblk[idx[2:0]] <= 6'd0;
+                        if (edet[idx[2:0]] == 0) begin
+                            // stuck: no movement at all although a move was blocked, or
+                            // pushing into a wall for 40 frames (sliding up and down behind it)
+                            // -> start a detour along the wall
+                            if ((!xmoved && (blocked || cy == ey[idx[2:0]]) &&
+                                 (xblk || (blocked && cy != ey[idx[2:0]]))) ||
+                                eblk[idx[2:0]] >= 6'd40) begin
+                                eblk[idx[2:0]] <= 6'd0;
+                                // follow the wall until past it (at most ~3.5 s)
+                                edet[idx[2:0]] <= 8'd160 + {2'b0, rnd[5:0]};
+                                // go around on the player's side first (random if lined up)
+                                if (xblk) edir[idx[2:0]] <= {1'b0, (tdy == 0) ? rnd[5] : !tdy[10]};
+                                else      edir[idx[2:0]] <= {1'b1, (tdx == 0) ? rnd[5] : !tdx[10]};
+                            end
+                        end else if (!edir[idx[2:0]][1] && xmoved) begin
+                            edet[idx[2:0]] <= 8'd0;                    // got past the wall in X
+                        end else if (edir[idx[2:0]][1] && !blocked && cy != ey[idx[2:0]]) begin
+                            edet[idx[2:0]] <= 8'd0;                    // got past the wall in Y
+                        end else if (!edir[idx[2:0]][1] ? (blocked && cy != ey[idx[2:0]]) : xblk) begin
+                            edir[idx[2:0]] <= edir[idx[2:0]] ^ 2'b01;  // slide blocked too: turn around
+                        end
                         // touching a player hurts them
                         hurt = {touch1, touch0};
                         // the eye shoots at its target
