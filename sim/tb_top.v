@@ -1,4 +1,4 @@
-// tb_top: whole-system simulation of Silicon Knight.
+// tb_top: whole-system simulation of Peepat Knight.
 //
 // A small bot (sim/bot.vh) plays 1-player mode with auto-aim. Selected frames
 // of the VGA output are written to sim/out/frame_NNN.txt; sim/vga_to_png.py
@@ -84,7 +84,7 @@ module tb_top;
 
     integer t, opened;
     initial begin
-        $display("Silicon Knight system simulation");
+        $display("Peepat Knight system simulation");
         sw[1] = 1;                           // auto-aim on
 
         if ($test$plusargs("twoplayer")) begin

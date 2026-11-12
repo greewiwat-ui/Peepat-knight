@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the sprite and font ROMs for Silicon Knight.
+"""Generate the sprite and font ROMs for Peepat Knight.
 
 Edit the ASCII art below, then run:
     python3 tools/gen_assets.py

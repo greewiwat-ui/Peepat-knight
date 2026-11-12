@@ -1,4 +1,4 @@
-// game_core: all game state and rules of Silicon Knight.
+// game_core: all game state and rules of Peepat Knight.
 //
 // Timing idea: the renderer reads the game state while the screen is drawn,
 // and the game core only changes the state during vertical blanking.

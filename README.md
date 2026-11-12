@@ -1,4 +1,4 @@
-# Silicon Knight
+# Peepat Knight
 
 A 1–2 player dungeon shooter in the style of *Soul Knight*, for the **Digilent Nexys A7-100T**,
 written in Verilog. CPE222 Digital Electronics and Logic Design — Final Project.
@@ -90,7 +90,7 @@ Swapping weapons also switches the form (pistol in hand = Knight).
 vivado -mode batch -source build.tcl
 ```
 
-This creates `build/silicon_knight.bit`, plus `build/utilization.rpt` and `build/timing.rpt`.
+This creates `build/peepat_knight.bit`, plus `build/utilization.rpt` and `build/timing.rpt`.
 Program the board with Hardware Manager (Open Target → Program Device).
 
 ### Vivado (GUI project)

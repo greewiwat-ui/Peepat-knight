@@ -1,7 +1,7 @@
-# Silicon Knight -- Vivado batch build (non-project mode)
+# Peepat Knight -- Vivado batch build (non-project mode)
 # Usage, from the project folder:
 #   vivado -mode batch -source build.tcl
-# Output: build/silicon_knight.bit (+ utilization and timing reports)
+# Output: build/peepat_knight.bit (+ utilization and timing reports)
 
 set part xc7a100tcsg324-1
 file mkdir build
@@ -16,5 +16,5 @@ route_design
 
 report_utilization    -file build/utilization.rpt
 report_timing_summary -file build/timing.rpt
-write_bitstream -force build/silicon_knight.bit
-puts "Done: build/silicon_knight.bit"
+write_bitstream -force build/peepat_knight.bit
+puts "Done: build/peepat_knight.bit"

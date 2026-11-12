@@ -1,4 +1,4 @@
-// top: Silicon Knight -- a 1-2 player dungeon shooter for the Nexys A7-100T.
+// top: Peepat Knight -- a 1-2 player dungeon shooter for the Nexys A7-100T.
 //
 //   clk_gen -> 25 MHz pixel clock for everything
 //   buttons -> debouncer -+
