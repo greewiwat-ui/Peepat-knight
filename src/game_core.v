@@ -6,7 +6,8 @@
 // object one at a time, a few clock cycles each:
 //
 //   PH_SPAWN  -> summon new enemies at random free spots (start of a wave)
-//   PH_PLAYER -> move the knights, swap / fire weapons, energy & shield regen
+//   PH_PLAYER -> move the knights, swap / fire weapons, energy & shield regen,
+//                transformations (the form follows the weapon in hand)
 //   PH_PBUL   -> move the 24 player bullets, hit walls / enemies / boss,
 //                fireball explosions (area damage)
 //   PH_ENEMY  -> move the 8 enemies (chase, wall-following, bats, eyes), attacks
@@ -48,7 +49,7 @@ module game_core (
     output reg  [7:0]  door_dest,     // 2 bits per side: room type behind the door
     output reg         room_clear,
     output reg  [7:0]  banner_t,
-    output reg  [2:0]  banner_kind,   // 1 room no. 2 boss 3 treasure 4 shrine 5 weapon 6 clear 7 portal
+    output reg  [3:0]  banner_kind,   // 1 room no. 2 boss 3 treasure 4 shrine 5 weapon 6 clear 7 portal 8 transform
     output reg  [4:0]  banner_arg,
     output reg  [3:0]  flash_t,       // white screen flash
     output reg  [3:0]  shake_t,       // screen shake
@@ -70,6 +71,8 @@ module game_core (
     output wire [3:0]  p_wlv_flat,     // its level 0..2 (2 x 2 bits)
     output wire [5:0]  p_wpn2_flat,    // the other weapon slot
     output wire [1:0]  p_muz_flat,     // muzzle flash
+    output wire [5:0]  p_form_flat,    // 2 x 3 bits: 0 knight, 1 trooper, 2 gunslinger, 3 apprentice, 4 archmage
+    output wire [1:0]  p_tr_flat,      // transforming right now
     // ---- enemies ----
     output wire [79:0] e_x_flat, e_y_flat,
     output wire [7:0]  e_alive_flat,
@@ -141,6 +144,8 @@ module game_core (
     reg [1:0] pl0 [0:1];  reg [1:0] pl1 [0:1];  // weapon levels 0..2
     reg       pslot [0:1];      // which slot is in hand
     reg       pswp [0:1];       // swap button last frame
+    reg [2:0] pform [0:1];      // current form
+    reg [5:0] ptr [0:1];        // transformation animation frames left (invincible)
     // enemies
     reg [9:0] ex [0:NE-1];  reg [9:0] ey [0:NE-1];
     reg [1:0] etype [0:NE-1];   // 0 slime, 1 eye, 2 brute, 3 bat
@@ -321,6 +326,24 @@ module game_core (
         endcase
     endfunction
 
+    // ---------------- transformations ----------------
+    // The form follows the weapon in hand:
+    //   pistol / nothing          -> 0 Knight
+    //   shotgun / SMG / laser     -> 1 Armored Trooper,  at LV3 -> 2 Shadow Gunslinger
+    //   fire staff / nova staff   -> 3 Apprentice Mage,  at LV3 -> 4 Archmage
+    function [2:0] form_of(input [2:0] w, input [1:0] lv);
+        case (w)
+            W_SHOTGUN, W_SMG, W_LASER: form_of = (lv == 2'd2) ? 3'd2 : 3'd1;
+            W_FIRE, W_NOVA:            form_of = (lv == 2'd2) ? 3'd4 : 3'd3;
+            default:                   form_of = 3'd0;
+        endcase
+    endfunction
+    // bonuses: every higher form hits harder; the Gunslinger shoots twice as
+    // fast, the Archmage pays half energy and both mage forms recharge faster
+    function [3:0] f_dmg(input [2:0] f);
+        f_dmg = (f == 3'd2 || f == 3'd4) ? 4'd2 : (f == 3'd0) ? 4'd0 : 4'd1;
+    endfunction
+
     // add 1 to a 4-digit BCD number (stops at 9999)
     function [15:0] bcd_inc(input [15:0] v);
         reg [15:0] r; reg c; integer d;
@@ -374,6 +397,9 @@ module game_core (
     wire [6:0] cur_cmd = cur_p ? p2_cmd : p1_cmd;
     wire [2:0] cur_w   = pslot[cur_p] ? pw1[cur_p] : pw0[cur_p];
     wire [1:0] cur_lv  = pslot[cur_p] ? pl1[cur_p] : pl0[cur_p];
+    wire [2:0] cur_f   = pform[cur_p];
+    wire [2:0] new_f   = form_of(cur_w, cur_lv);
+    wire [7:0] cur_cost = (cur_f == 3'd4) ? {1'b0, w_cost(cur_w) >> 1} : w_cost(cur_w);
 
     // nearest target (live enemy or boss) to the current knight, for auto-aim
     reg [10:0] best_d, d_tmp;
@@ -396,8 +422,8 @@ module game_core (
                                $signed({1'b0, tgt_y}) - $signed({1'b0, py[cur_p] + 10'd16}));
 
     // can knight p be hurt right now?
-    wire hurtable0 = palive[0] && (pinv[0] == 0) && (pdash[0] <= 5'd16);
-    wire hurtable1 = palive[1] && two_p && (pinv[1] == 0) && (pdash[1] <= 5'd16);
+    wire hurtable0 = palive[0] && (pinv[0] == 0) && (ptr[0] == 0) && (pdash[0] <= 5'd16);
+    wire hurtable1 = palive[1] && two_p && (pinv[1] == 0) && (ptr[1] == 0) && (pdash[1] <= 5'd16);
 
     // the knight an enemy goes after: odd enemies chase P2 when both are alive
     wire       tgt   = two_p && palive[1] && (!palive[0] || idx[0]);
@@ -627,15 +653,15 @@ module game_core (
                     wave_n      = 4'd3 + floor_n + {2'b0, ridx[2:1]};
                     spawn_left  <= (wave_n > 4'd8) ? 4'd8 : wave_n;
                     waves_left  <= (floor_n >= 4'd2 || ridx >= 3'd3) ? 2'd1 : 2'd0;
-                    banner_kind <= 3'd1;
+                    banner_kind <= 4'd1;
                 end
                 RT_TREASURE: begin
                     room_clear <= 1'b1; spawn_left <= 0; waves_left <= 0;
-                    pend_chest <= 1'b1; banner_kind <= 3'd3;
+                    pend_chest <= 1'b1; banner_kind <= 4'd3;
                 end
                 RT_SHRINE: begin
                     room_clear <= 1'b1; spawn_left <= 0; waves_left <= 0;
-                    pend_shrine <= 1'b1; banner_kind <= 3'd4;
+                    pend_shrine <= 1'b1; banner_kind <= 4'd4;
                 end
                 default: begin                       // boss
                     room_clear <= 1'b0; spawn_left <= 0; waves_left <= 0;
@@ -643,7 +669,7 @@ module game_core (
                     bmax   <= (floor_n >= 4'd4) ? 8'd255 : 8'd150 + {floor_n[1:0] - 2'd1, 5'b0} + {floor_n[1:0] - 2'd1, 3'b0};
                     bhp    <= (floor_n >= 4'd4) ? 8'd255 : 8'd150 + {floor_n[1:0] - 2'd1, 5'b0} + {floor_n[1:0] - 2'd1, 3'b0};
                     bintro <= 7'd100; bpat <= 0; btim <= 8'd30; bcnt <= 0; bang <= 0; bflash <= 0;
-                    banner_kind <= 3'd2;
+                    banner_kind <= 4'd2;
                 end
             endcase
         end
@@ -675,7 +701,7 @@ module game_core (
                 idata[ci] <= {cl, cw};
                 ilock[ci] <= 7'd90;
             end
-            banner_kind <= 3'd5; banner_arg <= {nl, nw}; banner_t <= 8'd120;
+            banner_kind <= 4'd5; banner_arg <= {nl, nw}; banner_t <= 8'd120;
             flash_t <= 4'd6;
             push_burst(px[pp] + 10'd16, py[pp] + 10'd16, 2'd2, 4'd7, 4'd12);
             ev_power <= 1'b1;
@@ -709,6 +735,7 @@ module game_core (
                 palive[i] <= 0; pdir[i] <= 0; pleft[i] <= 0; pmove[i] <= 0; pinv[i] <= 0; pfcd[i] <= 0;
                 pdash[i] <= 0; pmuz[i] <= 0; preg[i] <= 0; pw0[i] <= W_PISTOL; pw1[i] <= W_NONE;
                 pl0[i] <= 0; pl1[i] <= 0; pslot[i] <= 0; pswp[i] <= 0;
+                pform[i] <= 0; ptr[i] <= 0;
             end
             for (i = 0; i < NE; i = i + 1) begin
                 ex[i] <= 0; ey[i] <= 0; etype[i] <= 0; ehp[i] <= 0; ealive[i] <= 0; espawn[i] <= 0;
@@ -750,6 +777,7 @@ module game_core (
                         php[i] <= MAX_HP; psh[i] <= MAX_SH; pen[i] <= MAX_EN;
                         pinv[i] <= 0; pfcd[i] <= 6'd10; pdash[i] <= 0; preg[i] <= 0;
                         pw0[i] <= W_PISTOL; pl0[i] <= 0; pw1[i] <= W_NONE; pl1[i] <= 0; pslot[i] <= 0;
+                        pform[i] <= 0; ptr[i] <= 0;
                     end
                     next_floor_req <= 1'b0;
                     enter_room(RT_BATTLE, 2'd1, 3'd1);
@@ -826,7 +854,22 @@ module game_core (
                         if (pmuz[cur_p] != 0) pmuz[cur_p] <= pmuz[cur_p] - 1'b1;
                         if (preg[cur_p] != 0) preg[cur_p] <= preg[cur_p] - 1'b1;
                         else if (psh[cur_p] < MAX_SH && frame_cnt[4:0] == 5'd0) psh[cur_p] <= psh[cur_p] + 1'b1;
-                        if (pen[cur_p] < MAX_EN && frame_cnt[3:0] == 4'd0) pen[cur_p] <= pen[cur_p] + 1'b1;
+                        if (pen[cur_p] < MAX_EN &&
+                            ((cur_f == 3'd4) ? (frame_cnt[1:0] == 2'd0) : (cur_f == 3'd3) ? (frame_cnt[2:0] == 3'd0) : (frame_cnt[3:0] == 4'd0)))
+                            pen[cur_p] <= pen[cur_p] + 1'b1;
+                        // ---- transformation: the form follows the weapon in hand ----
+                        if (ptr[cur_p] != 0) ptr[cur_p] <= ptr[cur_p] - 1'b1;
+                        if (new_f != cur_f) begin
+                            pform[cur_p] <= new_f;
+                            if (new_f != 3'd0) begin
+                                ptr[cur_p]  <= 6'd60;                 // 1 s of glory (and invincibility)
+                                flash_t     <= 4'd12;
+                                shake_t     <= 4'd8;
+                                banner_kind <= 4'd8; banner_arg <= {2'b0, new_f}; banner_t <= 8'd150;
+                                push_burst(px[cur_p] + 10'd16, py[cur_p] + 10'd16, 2'd2, 4'd7, 4'd15);
+                                ev_power    <= 1'b1;
+                            end
+                        end
                         // weapon swap on a new press
                         pswp[cur_p] <= cur_cmd[6];
                         if (cur_cmd[6] && !pswp[cur_p] && (pslot[cur_p] ? pw0[cur_p] : pw1[cur_p]) != W_NONE)
@@ -859,12 +902,12 @@ module game_core (
                             if (cur_cmd[3]) pleft[cur_p] <= 1'b0;
                         end
                         // fire?
-                        if (cur_cmd[4] && pfcd[cur_p] == 0 && cur_w != W_NONE && pen[cur_p] >= w_cost(cur_w)) begin
-                            pen[cur_p]  <= pen[cur_p] - w_cost(cur_w);
-                            pfcd[cur_p] <= w_cd(cur_w, cur_lv);
+                        if (cur_cmd[4] && pfcd[cur_p] == 0 && cur_w != W_NONE && pen[cur_p] >= cur_cost && ptr[cur_p] == 0) begin
+                            pen[cur_p]  <= pen[cur_p] - cur_cost;
+                            pfcd[cur_p] <= (cur_f == 3'd2) ? {1'b0, w_cd(cur_w, cur_lv) >> 1} : w_cd(cur_w, cur_lv);
                             pmuz[cur_p] <= 2'd3;
                             ev_shoot    <= 1'b1;
-                            sh_en <= 1'b0; sh_own <= cur_p; sh_kind <= cur_w; sh_dmg <= w_dmg(cur_w, cur_lv);
+                            sh_en <= 1'b0; sh_own <= cur_p; sh_kind <= cur_w; sh_dmg <= w_dmg(cur_w, cur_lv) + f_dmg(cur_f);
                             sh_x  <= cx + ((cur_w == W_LASER || cur_w == W_FIRE) ? 10'd10 : 10'd12);
                             sh_y  <= (blocked ? py[cur_p] : cy) + ((cur_w == W_LASER || cur_w == W_FIRE) ? 10'd10 : 10'd12);
                             // aim direction used for this shot
@@ -1279,7 +1322,7 @@ module game_core (
                         end else if (room_type == RT_BOSS && !balive && !room_clear) begin
                             // boss defeated: treasure and the portal to the next floor
                             room_clear <= 1'b1; pend_chest <= 1'b1; pend_portal <= 1'b1;
-                            banner_kind <= 3'd7; banner_t <= 8'd150;
+                            banner_kind <= 4'd7; banner_t <= 8'd150;
                             ev_clear <= 1'b1;
                         end else if (room_type == RT_BATTLE && !room_clear && !any_enemy_alive && spawn_left == 0) begin
                             if (waves_left != 0) begin
@@ -1295,7 +1338,7 @@ module game_core (
                                     if (door_state[2*i +: 2] == 2'd1) door_state[2*i +: 2] <= 2'd2;
                                 if (rnd[1:0] == 2'd0 || rnd[1:0] == 2'd1) pend_chest <= 1'b1;
                                 add_pts = add_pts + 6'd5;
-                                banner_kind <= 3'd6; banner_t <= 8'd90;
+                                banner_kind <= 4'd6; banner_t <= 8'd90;
                                 ev_clear <= 1'b1;
                             end
                         end else if (room_clear) begin
@@ -1403,6 +1446,8 @@ module game_core (
             assign p_wlv_flat[2*g +: 2] = pslot[g] ? pl1[g] : pl0[g];
             assign p_wpn2_flat[3*g +: 3]= pslot[g] ? pw0[g] : pw1[g];
             assign p_muz_flat[g]        = (pmuz[g] != 0);
+            assign p_form_flat[3*g +: 3]= pform[g];
+            assign p_tr_flat[g]         = (ptr[g] != 0);
         end
         for (g = 0; g < NE; g = g + 1) begin : g_e
             assign e_x_flat[10*g +: 10] = ex[g];

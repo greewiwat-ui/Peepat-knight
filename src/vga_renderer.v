@@ -28,7 +28,7 @@ module vga_renderer (
     input  wire [7:0]   door_dest,
     input  wire         room_clear,
     input  wire [7:0]   banner_t,
-    input  wire [2:0]   banner_kind,
+    input  wire [3:0]   banner_kind,
     input  wire [4:0]   banner_arg,
     input  wire [3:0]   flash_t,
     input  wire [3:0]   shake_t,
@@ -48,6 +48,8 @@ module vga_renderer (
     input  wire [3:0]   p_wlv_flat,
     input  wire [5:0]   p_wpn2_flat,
     input  wire [1:0]   p_muz_flat,
+    input  wire [5:0]   p_form_flat,
+    input  wire [1:0]   p_tr_flat,
     input  wire [79:0]  e_x_flat, e_y_flat,
     input  wire [7:0]   e_alive_flat,
     input  wire [15:0]  e_type_flat,
@@ -210,10 +212,10 @@ module vga_renderer (
     // ---------------- characters, depth sorted ----------------
     // candidate list: 0-1 knights, 2-9 enemies, 10 boss. Keep the two front-most hits.
     reg        c1_hit, c2_hit;
-    reg [4:0]  c1_id, c2_id;  reg [3:0] c1_row, c1_col, c2_row, c2_col;
+    reg [5:0]  c1_id, c2_id;  reg [3:0] c1_row, c1_col, c2_row, c2_col;
     reg [2:0]  c1_main, c2_main; reg c1_flash, c2_flash;
     reg [10:0] c1_key, c2_key;
-    reg        h; reg [4:0] hid; reg [3:0] hrow, hcol; reg [2:0] hmain; reg hfl; reg [10:0] hkey;
+    reg        h; reg [5:0] hid; reg [3:0] hrow, hcol; reg [2:0] hmain; reg hfl; reg [10:0] hkey;
     reg [9:0]  dxc, dyc;
     always @* begin
         c1_hit = 0; c2_hit = 0; c1_id = 0; c2_id = 0; c1_row = 0; c1_col = 0; c2_row = 0; c2_col = 0;
@@ -224,7 +226,10 @@ module vga_renderer (
                 dxc = wx - p_x_flat[10*j +: 10];
                 dyc = wy - p_y_flat[10*j +: 10];
                 if (p_alive_flat[j] && !p_blink_flat[j] && dxc < 32 && dyc < 32) begin
-                    h = 1; hid = {4'b0, p_move_flat[j] & frame_cnt[3]};
+                    // knight (0-1) or transformation form: 25 + 2*(form-1), plus walk frame
+                    h = 1;
+                    hid = ((p_form_flat[3*j +: 3] == 3'd0) ? 6'd0 : 6'd23 + {2'b0, p_form_flat[3*j +: 3], 1'b0})
+                          + {5'b0, p_move_flat[j] & frame_cnt[3]};
                     hrow = dyc[4:1]; hcol = p_left_flat[j] ? 4'd15 - dxc[4:1] : dxc[4:1];
                     hmain = j[2:0]; hkey = {1'b0, p_y_flat[10*j +: 10]};
                 end
@@ -234,8 +239,8 @@ module vga_renderer (
                 dyc = wy - e_y_flat[10*k +: 10];
                 if (e_alive_flat[k] && !e_summon_flat[k] && dxc < 32 && dyc < 32) begin
                     h = 1;
-                    hid = {2'b0, e_type_flat[2*k +: 2], 1'b0} + 5'd2 +
-                          {4'b0, (e_type_flat[2*k +: 2] == 2'd3) ? frame_cnt[2] : frame_cnt[4] ^ k[0]};
+                    hid = {3'b0, e_type_flat[2*k +: 2], 1'b0} + 6'd2 +
+                          {5'b0, (e_type_flat[2*k +: 2] == 2'd3) ? frame_cnt[2] : frame_cnt[4] ^ k[0]};
                     hrow = dyc[4:1]; hcol = e_left_flat[k] ? 4'd15 - dxc[4:1] : dxc[4:1];
                     hmain = {1'b0, e_type_flat[2*k +: 2]} + 3'd2;
                     hfl = e_flash_flat[k];
@@ -245,7 +250,7 @@ module vga_renderer (
                 dxc = wx - boss_x;
                 dyc = wy - boss_y;
                 if (boss_alive && dxc < 64 && dyc < 64) begin
-                    h = 1; hid = 5'd10 + {4'b0, frame_cnt[4]};
+                    h = 1; hid = 6'd10 + {5'b0, frame_cnt[4]};
                     hrow = dyc[5:2]; hcol = dxc[5:2]; hmain = 3'd6; hfl = boss_flash;
                     hkey = {1'b0, boss_y} + 11'd32;
                 end
@@ -262,7 +267,7 @@ module vga_renderer (
     end
 
     // ---------------- weapons held by the knights ----------------
-    reg       w_hit; reg [4:0] w_id; reg [3:0] w_row, w_col;
+    reg       w_hit; reg [5:0] w_id; reg [3:0] w_row, w_col;
     reg [9:0] wdx, wdy, gx;
     always @* begin
         w_hit = 0; w_id = 0; w_row = 0; w_col = 0;
@@ -271,14 +276,14 @@ module vga_renderer (
             wdx = wx - gx;
             wdy = wy - (p_y_flat[10*i +: 10] + {9'b0, p_move_flat[i] & frame_cnt[3]} + {9'b0, p_move_flat[i] & frame_cnt[3]});
             if (p_alive_flat[i] && !p_blink_flat[i] && p_wpn_flat[3*i +: 3] != 3'd7 && wdx < 32 && wdy < 32) begin
-                w_hit = 1; w_id = 5'd14 + {2'b0, p_wpn_flat[3*i +: 3]};
+                w_hit = 1; w_id = 6'd14 + {3'b0, p_wpn_flat[3*i +: 3]};
                 w_row = wdy[4:1]; w_col = p_left_flat[i] ? 4'd15 - wdx[4:1] : wdx[4:1];
             end
         end
     end
 
     // ---------------- items, door icons, HUD weapon icons (one sprite port) ----------------
-    reg       it_hit; reg [4:0] it_id; reg [3:0] it_row, it_col; reg [2:0] it_main; reg it_dim;
+    reg       it_hit; reg [5:0] it_id; reg [3:0] it_row, it_col; reg [2:0] it_main; reg it_dim;
     reg [9:0] idx_, idy_, ibob;
     reg       glow; reg [11:0] glow_c;
     reg [1:0] dside_st, dside_dst;
@@ -290,7 +295,7 @@ module vga_renderer (
             for (i = 0; i < 2; i = i + 1) begin
                 idx_ = x - (i ? 10'd340 : 10'd140);
                 if ((i == 0 || two_p) && idx_ < 32 && p_wpn_flat[3*i +: 3] != 3'd7) begin
-                    it_hit = 1; it_id = 5'd14 + {2'b0, p_wpn_flat[3*i +: 3]};
+                    it_hit = 1; it_id = 6'd14 + {3'b0, p_wpn_flat[3*i +: 3]};
                     it_row = y[4:1]; it_col = idx_[4:1];
                 end
             end
@@ -302,17 +307,17 @@ module vga_renderer (
                 if (i_alive_flat[i] && i_type_flat[3*i +: 3] != 3'd7) begin
                     if (i_type_flat[3*i +: 3] <= 3'd1) begin               // orb / heart: 16x16
                         if (idx_ < 16 && idy_ < 16) begin
-                            it_hit = 1; it_id = (i_type_flat[3*i +: 3] == 3'd0) ? 5'd21 : 5'd20;
+                            it_hit = 1; it_id = (i_type_flat[3*i +: 3] == 3'd0) ? 6'd21 : 6'd20;
                             it_row = idy_[3:0]; it_col = idx_[3:0];
                         end
                     end else if (idx_ < 32 && idy_ < 32) begin               // 32x32 items
                         it_hit = 1; it_row = idy_[4:1]; it_col = idx_[4:1];
                         case (i_type_flat[3*i +: 3])
-                            3'd2: it_id = 5'd12;
-                            3'd3: it_id = 5'd13;
-                            3'd4: it_id = 5'd14 + {2'b0, i_data_flat[5*i +: 3]};
-                            3'd6: begin it_id = 5'd22; it_dim = 1; end
-                            default: it_id = 5'd22;
+                            3'd2: it_id = 6'd12;
+                            3'd3: it_id = 6'd13;
+                            3'd4: it_id = 6'd14 + {3'b0, i_data_flat[5*i +: 3]};
+                            3'd6: begin it_id = 6'd22; it_dim = 1; end
+                            default: it_id = 6'd22;
                         endcase
                     end
                     // golden glow ring around weapons on the floor
@@ -338,7 +343,7 @@ module vga_renderer (
                 if (dside_st == 2'd2 && idx_ < 16 && idy_ < 16) begin
                     it_hit = 1; it_row = idy_[3:0]; it_col = idx_[3:0];
                     case (dside_dst)
-                        2'd0: it_id = 5'd23; 2'd1: it_id = 5'd12; 2'd2: it_id = 5'd22; default: it_id = 5'd24;
+                        2'd0: it_id = 6'd23; 2'd1: it_id = 6'd12; 2'd2: it_id = 6'd22; default: it_id = 6'd24;
                     endcase
                 end
             end
@@ -424,6 +429,25 @@ module vga_renderer (
             fdy = absd(wy, p_y_flat[10*i +: 10] + 10'd12);
             if (p_alive_flat[i] && p_muz_flat[i] && odist(fdx, fdy) < 10'd6) begin
                 fx_hit = 1; fx_c = (odist(fdx, fdy) < 10'd3) ? 12'hFFF : 12'hFE6;
+            end
+        end
+        // forms: a spinning aura around the third forms, a rainbow pillar while transforming
+        for (i = 0; i < 2; i = i + 1) begin
+            fdx = absd(wx, p_x_flat[10*i +: 10] + 10'd16);
+            fdy = absd(wy, p_y_flat[10*i +: 10] + 10'd16);
+            fd  = odist(fdx, fdy);
+            if (p_alive_flat[i] && p_tr_flat[i]) begin
+                if (fdx < 10'd14 && (wy < p_y_flat[10*i +: 10] + 10'd32) && ((wy + {2'b0, frame_cnt}) & 10'h8) != 0) begin
+                    fx_hit = 1; fx_c = rainbow(wy[5:3] + frame_cnt[2:0]);           // light pillar
+                end
+                if (fd >= 10'd22 + {7'b0, frame_cnt[2:0]} && fd < 10'd25 + {7'b0, frame_cnt[2:0]}) begin
+                    fx_hit = 1; fx_c = 12'hFFF;
+                end
+            end else if (p_alive_flat[i] && (p_form_flat[3*i +: 3] == 3'd2 || p_form_flat[3*i +: 3] == 3'd4) &&
+                         fd >= 10'd20 && fd < 10'd22 && ((wx + wy + {1'b0, frame_cnt, 1'b0}) & 10'h8) != 0) begin
+                fx_hit = 1;
+                fx_c = (p_form_flat[3*i +: 3] == 3'd2) ? (frame_cnt[3] ? 12'hF62 : 12'hFB4)
+                                                      : (frame_cnt[3] ? 12'hC7F : 12'hFD4);
             end
         end
         // particles: sparks and expanding rings
@@ -577,6 +601,27 @@ module vga_renderer (
                     end
                 end
                 3'd6: begin if (b_row == 4'd4 && b_col >= 7 && b_col < 13) begin b_ch = sch("CLEAR!", 6, b_col - 7); b_color = 12'h8F8; end end
+                4'd8: begin                                     // transformation!
+                    if (b_row == 4'd4 && b_col >= 5 && b_col < 15) begin b_ch = sch("TRANSFORM!", 10, b_col - 5); b_rain = 1; end
+                    if (s_row == 5'd10) begin
+                        s_color = rainbow(s_col[2:0] + frame_cnt[3:1]);
+                        case (banner_arg[2:0])
+                            3'd1: if (s_col >= 12 && s_col < 27) s_ch = sch("ARMORED TROOPER", 15, s_col - 12);
+                            3'd2: if (s_col >= 11 && s_col < 28) s_ch = sch("SHADOW GUNSLINGER", 17, s_col - 11);
+                            3'd3: if (s_col >= 12 && s_col < 27) s_ch = sch("APPRENTICE MAGE", 15, s_col - 12);
+                            default: if (s_col >= 16 && s_col < 24) s_ch = sch("ARCHMAGE", 8, s_col - 16);
+                        endcase
+                    end
+                    if (s_row == 5'd11 && s_col >= 12 && s_col < 28) begin
+                        s_color = 12'hBBC;
+                        case (banner_arg[2:0])
+                            3'd1:    s_ch = sch("    DAMAGE UP   ", 16, s_col - 12);
+                            3'd2:    s_ch = sch("DAMAGE+ FIRE X2 ", 16, s_col - 12);
+                            3'd3:    s_ch = sch("DAMAGE+ MANA UP ", 16, s_col - 12);
+                            default: s_ch = sch("DAMAGE+ MANA X4 ", 16, s_col - 12);
+                        endcase
+                    end
+                end
                 default: begin
                     if (b_row == 4'd4 && b_col >= 6 && b_col < 14) begin b_ch = sch("VICTORY!", 8, b_col - 6); b_rain = 1; end
                     if (s_row == 5'd10 && s_col >= 12 && s_col < 28) begin s_ch = sch("ENTER THE PORTAL", 16, s_col - 12); s_color = 12'hFC3; end
@@ -601,7 +646,7 @@ module vga_renderer (
     end
 
     // ---------------- title screen decorations (use the character ports) ----------------
-    reg       t1_hit, t2_hit; reg [4:0] t1_id, t2_id; reg [3:0] t1_row, t1_col, t2_row, t2_col; reg [2:0] t1_main, t2_main;
+    reg       t1_hit, t2_hit; reg [5:0] t1_id, t2_id; reg [3:0] t1_row, t1_col, t2_row, t2_col; reg [2:0] t1_main, t2_main;
     reg [9:0] tdx;
     always @* begin
         t1_hit = 0; t2_hit = 0; t1_id = 0; t2_id = 0; t1_row = 0; t1_col = 0; t2_row = 0; t2_col = 0; t1_main = 0; t2_main = 0;
@@ -611,26 +656,26 @@ module vga_renderer (
             t1_row = y[4:1] - 4'd4;          // (y - 168) / 2 ; 168 = 5*32 + 8
             t1_col = tdx[4:1];
             t1_hit = 1;
-            case (tdx[8:5])
-                4'd0: begin t1_id = 5'd0;  t1_main = 3'd0; end
-                4'd1: begin t1_id = 5'd16; t1_main = 3'd7; end
-                4'd2: begin t1_id = 5'd1;  t1_main = 3'd1; end
-                4'd3: begin t1_id = 5'd15; t1_main = 3'd7; end
-                4'd5: begin t1_id = {4'd1, frame_cnt[4]}; t1_main = 3'd2; end
-                4'd6: begin t1_id = 5'd4 + {4'd0, frame_cnt[4]}; t1_main = 3'd3; end
-                4'd7: begin t1_id = 5'd8 + {4'd0, frame_cnt[2]}; t1_main = 3'd5; end
-                4'd8: begin t1_id = 5'd6 + {4'd0, frame_cnt[4]}; t1_main = 3'd4; end
-                4'd10: begin t1_id = 5'd12; t1_main = 3'd7; end
-                4'd11: begin t1_id = 5'd18; t1_main = 3'd7; end
-                4'd12: begin t1_id = 5'd19; t1_main = 3'd7; end
-                4'd13: begin t1_id = 5'd17; t1_main = 3'd7; end
+            case (tdx[8:5])      // knight and its four forms, then the monsters and a chest
+                4'd0: begin t1_id = {5'd0, frame_cnt[4]};          t1_main = 3'd0; end
+                4'd1: begin t1_id = 6'd25 + {5'd0, frame_cnt[4]};  t1_main = 3'd0; end
+                4'd2: begin t1_id = 6'd27 + {5'd0, frame_cnt[4]};  t1_main = 3'd1; end
+                4'd3: begin t1_id = 6'd29 + {5'd0, frame_cnt[4]};  t1_main = 3'd0; end
+                4'd4: begin t1_id = 6'd31 + {5'd0, frame_cnt[4]};  t1_main = 3'd1; end
+                4'd6: begin t1_id = 6'd2 + {5'd0, frame_cnt[4]};   t1_main = 3'd2; end
+                4'd7: begin t1_id = 6'd4 + {5'd0, frame_cnt[4]};   t1_main = 3'd3; end
+                4'd8: begin t1_id = 6'd8 + {5'd0, frame_cnt[2]};   t1_main = 3'd5; end
+                4'd9: begin t1_id = 6'd6 + {5'd0, frame_cnt[4]};   t1_main = 3'd4; end
+                4'd11: begin t1_id = 6'd12; t1_main = 3'd7; end
+                4'd12: begin t1_id = 6'd19; t1_main = 3'd7; end
+                4'd13: begin t1_id = 6'd15; t1_main = 3'd7; end
                 default: t1_hit = 0;
             endcase
         end
         // the boss, big, under the title
         tdx = x - 10'd288;
         if (y >= 10'd216 && y < 10'd280 && x >= 10'd288 && x < 10'd352) begin
-            t2_hit = 1; t2_id = 5'd10 + {4'b0, frame_cnt[4]}; t2_main = 3'd6;
+            t2_hit = 1; t2_id = 6'd10 + {5'b0, frame_cnt[4]}; t2_main = 3'd6;
             t2_row = ((y - 10'd216) >> 2); t2_col = tdx[5:2];
         end
     end
@@ -640,9 +685,9 @@ module vga_renderer (
     // =====================================================================
     reg        a_active; reg [9:0] a_x, a_y; reg [1:0] a_state;
     reg [11:0] a_tile; reg a_shadow;
-    reg        a_c1, a_c2; reg [4:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [2:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
-    reg        a_w; reg [4:0] a_wid; reg [3:0] a_wr, a_wc;
-    reg        a_it; reg [4:0] a_itid; reg [3:0] a_itr, a_itc; reg a_itdim;
+    reg        a_c1, a_c2; reg [5:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [2:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
+    reg        a_w; reg [5:0] a_wid; reg [3:0] a_wr, a_wc;
+    reg        a_it; reg [5:0] a_itid; reg [3:0] a_itr, a_itc; reg a_itdim;
     reg        a_glow; reg [11:0] a_glowc;
     reg        a_pb; reg [11:0] a_pbc; reg a_kb; reg [11:0] a_kbc;
     reg        a_fx; reg [11:0] a_fxc;
