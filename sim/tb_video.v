@@ -19,6 +19,7 @@ module tb_video;
     reg        rst_n = 0;
     reg        btnc = 0, btnu = 0, btnd = 0, btnl = 0, btnr = 0;
     reg [15:0] sw = 16'h0002;            // SW1 = auto-aim
+    `include "kbd.vh"
 
     wire [3:0] r, g, b;
     wire       hs, vs;
@@ -30,8 +31,7 @@ module tb_video;
         .CA(), .CB(), .CC(), .CD(), .CE(), .CF(), .CG(), .DP(), .AN(),
         .VGA_R(r), .VGA_G(g), .VGA_B(b), .VGA_HS(hs), .VGA_VS(vs),
         .AUD_PWM(), .AUD_SD(),
-        .JA_ATT(), .JA_CMD(), .JA_CLK(), .JA_DAT(1'b1),
-        .JB_ATT(), .JB_CMD(), .JB_CLK(), .JB_DAT(1'b1));
+        .PS2_CLK(ps2c), .PS2_DATA(ps2d));
 
     // pixel position delayed to line up with the colour on the pins
     reg [9:0] x1, y1, x2, y2, x3, y3; reg a1, a2, a3;

@@ -22,19 +22,19 @@ module tb_top;
     reg        rst_n = 0;
     reg        btnc = 0, btnu = 0, btnd = 0, btnl = 0, btnr = 0;
     reg [15:0] sw = 16'h0000;
+    `include "kbd.vh"
 
     wire [3:0] r, g, b;
     wire       hs, vs;
 
-    top #(.DEBOUNCE_CYCLES(4), .PS2_POLL_CYCLES(400_000)) dut (
+    top #(.DEBOUNCE_CYCLES(4)) dut (
         .CLK100MHZ(clk), .CPU_RESETN(rst_n),
         .BTNC(btnc), .BTNU(btnu), .BTND(btnd), .BTNL(btnl), .BTNR(btnr), .SW(sw),
         .LED(), .LED16_R(), .LED16_G(), .LED16_B(), .LED17_R(), .LED17_G(), .LED17_B(),
         .CA(), .CB(), .CC(), .CD(), .CE(), .CF(), .CG(), .DP(), .AN(),
         .VGA_R(r), .VGA_G(g), .VGA_B(b), .VGA_HS(hs), .VGA_VS(vs),
         .AUD_PWM(), .AUD_SD(),
-        .JA_ATT(), .JA_CMD(), .JA_CLK(), .JA_DAT(1'b1),   // no pads connected
-        .JB_ATT(), .JB_CMD(), .JB_CLK(), .JB_DAT(1'b1)
+        .PS2_CLK(ps2c), .PS2_DATA(ps2d)
     );
 
     // ---------------- frame counter (on VSYNC falling edge) ----------------
@@ -82,7 +82,8 @@ module tb_top;
     wire [15:0] score = dut.u_game.score;
     wire [2:0]  room  = dut.u_game.room_idx;
 
-    integer t, opened;
+    integer t, opened, x0, y0, x1, y1, shots = 0;
+    always @(posedge clk) if (dut.u_game.ev_shoot) shots = shots + 1;
     initial begin
         $display("Peepat Knight system simulation");
         sw[1] = 1;                           // auto-aim on
@@ -91,10 +92,30 @@ module tb_top;
             sw[0] = 1;
             #400 rst_n = 1;
             wait_frames(3);
-            btnc = 1; wait_frames(2); btnc = 0;
+            // both players use the keyboard: P1 = WASD/SPACE, P2 = arrows + "/" or numpad
+            kb_press(0, 8'h29); wait_frames(2); kb_release(0, 8'h29);      // SPACE starts
             wait_frames(2);
-            check(st == 1 && dut.u_game.two_p,         "2-player game starts");
+            check(st == 1 && dut.u_game.two_p,         "2-player game starts from the keyboard");
             check(dut.u_game.palive[1] == 1,           "player 2 is in the game");
+            wait_frames(40);                           // room intro
+            x0 = dut.u_game.px[0]; y0 = dut.u_game.py[0];
+            x1 = dut.u_game.px[1]; y1 = dut.u_game.py[1];
+            kb_press(0, 8'h23); kb_press(0, 8'h1B);    // P1: D + S  (right + down)
+            kb_press(1, 8'h6B); kb_press(1, 8'h75);    // P2: LEFT + UP arrows
+            wait_frames(12);
+            check(dut.u_game.px[0] > x0 && dut.u_game.py[0] > y0, "P1 moves right-down with D + S");
+            check(dut.u_game.px[1] < x1 && dut.u_game.py[1] < y1, "P2 moves left-up with the arrow keys");
+            kb_release(0, 8'h23); kb_release(0, 8'h1B);
+            kb_release(1, 8'h6B); kb_release(1, 8'h75);
+            // P2 fires with "/" (keyboards without a numpad), then with numpad 1
+            shots = 0; kb_press(0, 8'h4A); wait_frames(30); kb_release(0, 8'h4A);
+            check(shots > 0, "P2 fires with the / key");
+            wait_frames(20);
+            shots = 0; kb_press(0, 8'h69); wait_frames(30); kb_release(0, 8'h69);
+            check(shots > 0, "P2 fires with numpad 1");
+            wait_frames(20);
+            shots = 0; kb_press(0, 8'h5A); wait_frames(30); kb_release(0, 8'h5A);
+            check(shots > 0, "P1 fires with ENTER");
             capture(frame + 40);
             wait_frames(42);
         end else if ($test$plusargs("boss")) begin

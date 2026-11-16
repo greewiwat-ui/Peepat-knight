@@ -3,12 +3,11 @@
 //   clk_gen -> 25 MHz pixel clock for everything
 //   buttons -> debouncer -+
 //                         +-> input_mux -> game_core -> vga_renderer -> VGA
-//   pads    -> ps2_controller             |          -> seg7_driver  -> 7-segment
+//   keyboard-> ps2_keyboard               |          -> seg7_driver  -> 7-segment
 //                                         |          -> led_ctrl     -> LEDs
 //                                         +--------- -> audio_pwm    -> audio jack
 module top #(
-    parameter integer DEBOUNCE_CYCLES = 250_000,   // 10 ms
-    parameter integer PS2_POLL_CYCLES = 400_000    // 16 ms
+    parameter integer DEBOUNCE_CYCLES = 250_000    // 10 ms
 ) (
     input  wire        CLK100MHZ,
     input  wire        CPU_RESETN,
@@ -22,11 +21,8 @@ module top #(
     output reg  [3:0]  VGA_R, VGA_G, VGA_B,
     output reg         VGA_HS, VGA_VS,
     output wire        AUD_PWM, AUD_SD,
-    // PS2 gamepad A on Pmod JA (pins 1-4), gamepad B on Pmod JB (pins 1-4)
-    output wire        JA_ATT, JA_CMD, JA_CLK,
-    input  wire        JA_DAT,
-    output wire        JB_ATT, JB_CMD, JB_CLK,
-    input  wire        JB_DAT
+    // USB keyboard on the "USB HOST" port, seen by the FPGA as PS/2
+    input  wire        PS2_CLK, PS2_DATA
 );
     // ---------------- clock & reset ----------------
     wire clk, rst;
@@ -50,21 +46,18 @@ module top #(
     end
     wire sw0 = sw0_s[1], sw1 = sw1_s[1], sw2 = sw2_s[1], sw15 = sw15_s[1];
 
-    wire [6:0] pad_a, pad_b;
-    wire       pad_a_start, pad_b_start, pad_a_ok, pad_b_ok;
-    ps2_controller #(.POLL_CYCLES(PS2_POLL_CYCLES)) pad_ctl_a (
-        .clk(clk), .rst(rst), .att(JA_ATT), .cmd(JA_CMD), .sclk(JA_CLK), .dat(JA_DAT),
-        .ctrl(pad_a), .start(pad_a_start), .connected(pad_a_ok));
-    ps2_controller #(.POLL_CYCLES(PS2_POLL_CYCLES)) pad_ctl_b (
-        .clk(clk), .rst(rst), .att(JB_ATT), .cmd(JB_CMD), .sclk(JB_CLK), .dat(JB_DAT),
-        .ctrl(pad_b), .start(pad_b_start), .connected(pad_b_ok));
+    wire [6:0] kb_p1, kb_p2;
+    wire       kb_seen;
+    ps2_keyboard u_kbd (
+        .clk(clk), .rst(rst), .ps2_clk(PS2_CLK), .ps2_data(PS2_DATA),
+        .p1_cmd(kb_p1), .p2_cmd(kb_p2), .seen(kb_seen));
 
     wire [6:0] p1_cmd, p2_cmd;
     wire       start;
     input_mux u_mux (
-        .clk(clk), .two_player(sw0), .sw_swap(sw2),
+        .clk(clk), .sw_swap(sw2),
         .btn_u(bu), .btn_d(bd), .btn_l(bl), .btn_r(br), .btn_c(bc),
-        .pad_a(pad_a), .pad_b(pad_b), .pad_a_start(pad_a_start), .pad_b_start(pad_b_start),
+        .kb_p1(kb_p1), .kb_p2(kb_p2),
         .p1_cmd(p1_cmd), .p2_cmd(p2_cmd), .start(start));
 
     // ---------------- VGA timing & randomness ----------------

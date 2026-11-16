@@ -8,8 +8,8 @@ mkdir -p sim/out
 echo "== vga_sync =="
 iverilog -g2005 -o sim/tb_vga.vvp sim/tb_vga_sync.v src/vga_sync.v && vvp -n sim/tb_vga.vvp
 
-echo "== ps2_controller =="
-iverilog -g2005 -o sim/tb_ps2.vvp sim/tb_ps2_controller.v src/ps2_controller.v && vvp -n sim/tb_ps2.vvp
+echo "== keyboard =="
+iverilog -g2005 -Isim -o sim/tb_kbd.vvp sim/tb_ps2_keyboard.v src/ps2_keyboard.v && vvp -n sim/tb_kbd.vvp
 
 echo "== transformations =="
 iverilog -g2005 -o sim/tb_tf.vvp sim/tb_transform.v src/game_core.v src/room_map.v src/lfsr.v && vvp -n sim/tb_tf.vvp

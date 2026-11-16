@@ -539,8 +539,8 @@ module vga_renderer (
             b_odd = 1;                                           // 13 letters: centre with a half-cell offset
             if (b_row == 4'd2 && b_col >= 3 && b_col < 16) begin b_ch = sch("PEEPAT KNIGHT", 13, b_col - 3); b_rain = 1; end
             if (s_row == 5'd7 && s_col >= 11 && s_col < 29) begin s_ch = sch("A SOUL-KNIGHT-LIKE", 18, s_col - 11); s_color = 12'h99A; end
-            if (s_row == 5'd18 && s_col >= 10 && s_col < 29 && frame_cnt[5]) s_ch = sch("PRESS BTNC TO START", 19, s_col - 10);
-            if (s_row == 5'd20 && s_col >= 8 && s_col < 32) begin s_ch = sch("BUTTONS MOVE  BTNC FIRE ", 24, s_col - 8); s_color = 12'h8BF; end
+            if (s_row == 5'd18 && s_col >= 10 && s_col < 29 && frame_cnt[5]) s_ch = sch("PRESS FIRE TO START", 19, s_col - 10);
+            if (s_row == 5'd20 && s_col >= 8 && s_col < 32) begin s_ch = sch("P1 WASD SPACE  P2 ARROWS", 24, s_col - 8); s_color = 12'h8BF; end
             if (s_row == 5'd21 && s_col >= 8 && s_col < 32) begin s_ch = sch("SW1 AUTO-AIM  SW2 SWAP  ", 24, s_col - 8); s_color = 12'h8BF; end
             if (s_row == 5'd25 && s_col >= 13 && s_col < 22) begin s_ch = sch("HI-SCORE ", 9, s_col - 13); s_color = 12'h99A; end
             if (s_row == 5'd25 && s_col >= 22 && s_col < 26) begin s_ch = digit(hiscore[4*(25 - s_col) +: 4]); s_color = 12'hFC3; end
@@ -640,7 +640,7 @@ module vga_renderer (
                 if (s_row == 5'd16 && s_col >= 21 && s_col < 25) begin s_ch = digit(score[4*(24 - s_col) +: 4]); s_color = 12'hFC3; end
                 if (s_row == 5'd18 && s_col >= 12 && s_col < 21) s_ch = sch("HI-SCORE ", 9, s_col - 12);
                 if (s_row == 5'd18 && s_col >= 21 && s_col < 25) begin s_ch = digit(hiscore[4*(24 - s_col) +: 4]); s_color = 12'hFC3; end
-                if (s_row == 5'd21 && s_col >= 10 && s_col < 30 && frame_cnt[5]) begin s_ch = sch("PRESS BTNC FOR TITLE", 20, s_col - 10); s_color = 12'h99A; end
+                if (s_row == 5'd21 && s_col >= 10 && s_col < 30 && frame_cnt[5]) begin s_ch = sch("PRESS FIRE FOR TITLE", 20, s_col - 10); s_color = 12'h99A; end
             end
         end
         endcase

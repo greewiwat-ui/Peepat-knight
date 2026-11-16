@@ -1,16 +1,14 @@
-// input_mux: turns either the board buttons or the two gamepads into the same
-// player-command signals, so the game core never knows which is in use.
-//   SW0 = 0 : 1-player, Player 1 on BTNU/BTND/BTNL/BTNR, BTNC = fire,
-//             flipping SW2 (either way) swaps the weapon
-//   SW0 = 1 : 2-player, Player 1 on pad A (Pmod JA), Player 2 on pad B (Pmod JB)
+// input_mux: merges the board buttons and the keyboard into the two players'
+// command signals, so the game core never knows which one is in use.
+//   Player 1 : keyboard (WASD ...) OR the board buttons -- both always work.
+//              BTNU/BTND/BTNL/BTNR move, BTNC fires, flipping SW2 swaps weapon.
+//   Player 2 : keyboard only (arrow keys ...). Used when SW0 = 1 (2-player).
 // Command bit order: {swap, dash, fire, right, left, down, up}
 module input_mux (
     input  wire       clk,
-    input  wire       two_player,   // SW0
     input  wire       sw_swap,      // SW2 (synchronised)
     input  wire       btn_u, btn_d, btn_l, btn_r, btn_c,
-    input  wire [6:0] pad_a, pad_b,
-    input  wire       pad_a_start, pad_b_start,
+    input  wire [6:0] kb_p1, kb_p2,
     output wire [6:0] p1_cmd,
     output wire [6:0] p2_cmd,
     output wire       start          // start / confirm on the title & game-over screens
@@ -27,8 +25,8 @@ module input_mux (
 
     wire [6:0] board_cmd = {board_swap, 1'b0, btn_c, btn_r, btn_l, btn_d, btn_u};
 
-    assign p1_cmd = two_player ? pad_a : board_cmd;
-    assign p2_cmd = two_player ? pad_b : 7'b0;
-    // BTNC always works as START so the game can be started without a pad.
-    assign start  = btn_c | (two_player & (pad_a_start | pad_b_start | pad_a[4] | pad_b[4]));
+    assign p1_cmd = board_cmd | kb_p1;
+    assign p2_cmd = kb_p2;
+    // any fire key (or BTNC) starts the game
+    assign start  = btn_c | kb_p1[4] | kb_p2[4];
 endmodule
