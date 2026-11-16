@@ -250,8 +250,9 @@ module vga_renderer (
                 dxc = wx - boss_x;
                 dyc = wy - boss_y;
                 if (boss_alive && dxc < 64 && dyc < 64) begin
-                    h = 1; hid = 6'd10 + {5'b0, frame_cnt[4]};
-                    hrow = dyc[5:2]; hcol = dxc[5:2]; hmain = 3'd6; hfl = boss_flash;
+                    // 32x32 hydra at 2x: four 16x16 parts per frame, ids 33-36 (A) / 37-40 (B)
+                    h = 1; hid = 6'd33 + {3'b0, frame_cnt[4], dyc[5], dxc[5]};
+                    hrow = dyc[4:1]; hcol = dxc[4:1]; hmain = 3'd6; hfl = boss_flash;
                     hkey = {1'b0, boss_y} + 11'd32;
                 end
             end
@@ -562,7 +563,7 @@ module vga_renderer (
             end
             // ---- boss health bar ----
             if (boss_alive && state == ST_PLAY) begin
-                if (s_row == 5'd27 && s_col >= 13 && s_col < 26) begin s_ch = sch("CRYSTAL GOLEM", 13, s_col - 13); s_color = 12'hF8A; end
+                if (s_row == 5'd27 && s_col >= 13 && s_col < 26) begin s_ch = sch("THE CPE HYDRA", 13, s_col - 13); s_color = 12'hF8A; end
                 if (y >= 10'd466 && y < 10'd474 && x >= 10'd160 && x < 10'd480) begin
                     hp_bar = 1;
                     hp_bar_c = (({1'b0, x - 10'd160} * {1'b0, boss_maxhp}) < ({1'b0, boss_hp, 8'b0} + {3'b0, boss_hp, 6'b0})) ?
@@ -580,7 +581,7 @@ module vga_renderer (
                 end
                 3'd2: begin                                     // boss
                     b_odd = 1;
-                    if (b_row == 4'd4 && b_col >= 3 && b_col < 16) begin b_ch = sch("CRYSTAL GOLEM", 13, b_col - 3); b_color = 12'hF6A; end
+                    if (b_row == 4'd4 && b_col >= 3 && b_col < 16) begin b_ch = sch("THE CPE HYDRA", 13, b_col - 3); b_color = 12'hF6A; end
                     if (s_row == 5'd6 && s_col >= 16 && s_col < 24 && frame_cnt[3]) begin s_ch = sch("! BOSS !", 8, s_col - 16); s_color = 12'hF44; end
                 end
                 3'd3: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 5 && b_col < 14) begin b_ch = sch("TREASURE!", 9, b_col - 5); b_rain = 1; end end
@@ -648,7 +649,7 @@ module vga_renderer (
 
     // ---------------- title screen decorations (use the character ports) ----------------
     reg       t1_hit, t2_hit; reg [5:0] t1_id, t2_id; reg [3:0] t1_row, t1_col, t2_row, t2_col; reg [2:0] t1_main, t2_main;
-    reg [9:0] tdx;
+    reg [9:0] tdx, tdy;
     always @* begin
         t1_hit = 0; t2_hit = 0; t1_id = 0; t2_id = 0; t1_row = 0; t1_col = 0; t2_row = 0; t2_col = 0; t1_main = 0; t2_main = 0;
         tdx = x - 10'd96;
@@ -675,9 +676,10 @@ module vga_renderer (
         end
         // the boss, big, under the title
         tdx = x - 10'd288;
+        tdy = y - 10'd216;
         if (y >= 10'd216 && y < 10'd280 && x >= 10'd288 && x < 10'd352) begin
-            t2_hit = 1; t2_id = 6'd10 + {5'b0, frame_cnt[4]}; t2_main = 3'd6;
-            t2_row = ((y - 10'd216) >> 2); t2_col = tdx[5:2];
+            t2_hit = 1; t2_id = 6'd33 + {3'b0, frame_cnt[4], tdy[5], tdx[5]}; t2_main = 3'd6;
+            t2_row = tdy[4:1]; t2_col = tdx[4:1];
         end
     end
 

@@ -11,7 +11,7 @@
 //   PH_PBUL   -> move the 24 player bullets, hit walls / enemies / boss,
 //                fireball explosions (area damage)
 //   PH_ENEMY  -> move the 8 enemies (chase, wall-following, bats, eyes), attacks
-//   PH_BOSS   -> the Crystal Golem: movement and three bullet patterns
+//   PH_BOSS   -> the hydra boss: movement and three bullet patterns
 //   PH_EBUL   -> move the 32 enemy bullets, hit walls / players
 //   PH_ITEM   -> energy orbs (magnet), hearts, chests, weapons, shrine, portal
 //   PH_FX     -> move the 16 particles, then turn queued "bursts" into particles

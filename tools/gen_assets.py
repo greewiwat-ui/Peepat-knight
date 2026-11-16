@@ -34,7 +34,7 @@ MAINS = [
     ("eye",       0xB6E, 0x638),
     ("brute",     0xD54, 0x823),
     ("bat",       0x968, 0x435),
-    ("boss",      0x6CE, 0x269),
+    ("boss",      0x3BA, 0x176),
     ("metal",     0xBBC, 0x778),
 ]
 
@@ -229,43 +229,42 @@ kk....kkkk....kk
 ................
 ................
 """,
-# 10 boss A (crystal golem)
+# 10, 11 unused (the boss is now a 32x32 sprite, ids 33-40, see hydra() below)
 """
-.....kkkkkk.....
-....kcWWcccck...
-...kcWccccccck..
-...kccccccccck..
-..kkkMMMMMMkkk..
-.kMMkMyMMyMkMMk.
-kMMMkMMMMMMkMMMk
-kMmMkkMkkMkkMmMk
-kMmMMkMMMMkMMmMk
-.kmkMMMMMMMMkmk.
-.kk.kMMccMMk.kk.
-....kMMccMMk....
-....kMMMMMMk....
-...kmMk..kMmk...
-...kGGk..kGGk...
-...kkkk..kkkk...
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
 """,
-# 11 boss B (eyes glow red, crystals flash)
 """
-.....kkkkkk.....
-....kcccWWck....
-...kccccWcccck..
-...kccccccccck..
-..kkkMMMMMMkkk..
-.kMMkMrMMrMkMMk.
-kMMMkMMMMMMkMMMk
-kMmMkkMkkMkkMmMk
-kMmMMkMMMMkMMmMk
-.kmkMMMMMMMMkmk.
-.kk.kMMWWMMk.kk.
-....kMMccMMk....
-....kMMMMMMk....
-...kmMk..kMmk...
-...kGGk..kGGk...
-...kkkk..kkkk...
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
+................
 """,
 # 12 chest (closed)
 """
@@ -611,6 +610,107 @@ for _a in FORMS_A:                     # ids 25..32: form A, form B, form A, for
     SPRITES.append(walk_frame(_a))
 
 
+# ---------------------------------------------------------------------------
+# Boss: a three-headed hydra, 32x32 pixels (drawn at 2x = 64x64 on screen).
+# It is painted with a few shapes instead of ASCII art, then cut into four
+# 16x16 sprites per frame:  ids 33-36 = frame A (TL, TR, BL, BR), 37-40 = frame B.
+# Head boxes (x0, y0, 9 wide, 8 tall) are kept flat and simple so a face can be
+# pasted over each one later.
+# ---------------------------------------------------------------------------
+def hydra(frame):
+    g = [["."] * 32 for _ in range(32)]
+
+    def put(x, y, c):
+        if 0 <= x < 32 and 0 <= y < 32:
+            g[y][x] = c
+
+    def ellipse(cx, cy, rx, ry, c="M"):
+        for y in range(32):
+            for x in range(32):
+                if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0:
+                    put(x, y, c)
+
+    def neck(pts, w=3):
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            n = max(abs(x1 - x0), abs(y1 - y0)) * 2 + 1
+            for i in range(n + 1):
+                x = x0 + (x1 - x0) * i / n
+                y = y0 + (y1 - y0) * i / n
+                for dx in range(w):
+                    for dy in range(w):
+                        put(int(round(x)) + dx - w // 2, int(round(y)) + dy - w // 2, "M")
+
+    bob = 1 if frame else 0
+    heads = [(1, 7 + bob), (12, 2 - bob), (22, 7 + bob)]      # left, centre, right
+
+    # coiled body and tail
+    ellipse(16, 26, 11, 4.6)
+    ellipse(16, 21.5, 7.5, 3.6)
+    neck([(26, 27), (29, 25), (30, 22), (29, 20)], 2)
+    # necks
+    neck([(11, 21), (8, 18), (6, 15 + bob)])
+    neck([(16, 19), (16, 10 - bob)])
+    neck([(21, 21), (24, 18), (26, 15 + bob)])
+    # heads
+    for hx, hy in heads:
+        for y in range(8):
+            for x in range(9):
+                if (x, y) not in ((0, 0), (8, 0), (0, 7), (8, 7)):
+                    put(hx + x, hy + y, "M")
+
+    # shading: lower edge of every shape gets the darker main colour
+    for y in range(31):
+        for x in range(32):
+            if g[y][x] == "M" and g[y + 1][x] == ".":
+                g[y][x] = "m"
+    for x in range(7, 26):                                    # shadow between the two coils
+        if g[24][x] == "M":
+            g[24][x] = "m"
+    # belly plates
+    for x in range(11, 22):
+        put(x, 27, "y" if x % 2 else "o")
+        put(x, 29, "y" if x % 2 else "o")
+    for x in range(13, 20):
+        put(x, 22, "y" if x % 2 else "o")
+    # neck rings
+    for x, y in ((15, 13), (16, 13), (17, 13), (15, 16), (16, 16), (17, 16)):
+        put(x, y, "o")
+
+    # faces
+    for hx, hy in heads:
+        put(hx + 4, hy, "o")                                  # crest
+        for ex in (2, 6):
+            put(hx + ex - 1, hy + 2, "W"); put(hx + ex, hy + 2, "W")
+            put(hx + ex - 1, hy + 3, "W"); put(hx + ex, hy + 3, "r" if frame else "k")
+        if frame:                                             # mouth open
+            for x in range(2, 7):
+                put(hx + x, hy + 5, "k"); put(hx + x, hy + 6, "r")
+            put(hx + 2, hy + 5, "W"); put(hx + 6, hy + 5, "W")
+        else:
+            for x in range(2, 7):
+                put(hx + x, hy + 5, "k")
+            put(hx + 3, hy + 6, "W"); put(hx + 5, hy + 6, "W")
+
+    # outline
+    out = [row[:] for row in g]
+    for y in range(32):
+        for x in range(32):
+            if g[y][x] == ".":
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if 0 <= x + dx < 32 and 0 <= y + dy < 32 and g[y + dy][x + dx] != ".":
+                        out[y][x] = "k"
+    return ["".join(r) for r in out]
+
+
+BOSS_FIRST_ID = len(SPRITES)            # 33
+assert BOSS_FIRST_ID == 33, BOSS_FIRST_ID
+for _f in (0, 1):
+    _h = hydra(_f)
+    for _qy in (0, 16):
+        for _qx in (0, 16):
+            SPRITES.append("\n".join(r[_qx:_qx + 16] for r in _h[_qy:_qy + 16]))
+
+
 def sprite_rows(art, sid):
     lines = art.strip("\n").split("\n")
     assert len(lines) == 16, (sid, len(lines))
@@ -628,10 +728,11 @@ def sprite_rows(art, sid):
 def gen_sprites():
     o = ["// AUTO-GENERATED by tools/gen_assets.py -- do not edit by hand.",
          "// 16x16 sprites, 4 bits per pixel (palette index). Pixel n of a row is bits [4n+3:4n].",
-         "// ids: 0-1 knight, 2-3 slime, 4-5 eye, 6-7 brute, 8-9 bat, 10-11 boss, 12-13 chest,",
+         "// ids: 0-1 knight, 2-3 slime, 4-5 eye, 6-7 brute, 8-9 bat, 10-11 unused, 12-13 chest,",
          "//      14 pistol, 15 shotgun, 16 SMG, 17 laser, 18 fire staff, 19 nova staff,",
          "//      20 heart, 21 energy orb, 22 shrine, 23 skull icon, 24 crown icon,",
-         "//      25-26 armored trooper, 27-28 shadow gunslinger, 29-30 apprentice mage, 31-32 archmage",
+         "//      25-26 armored trooper, 27-28 shadow gunslinger, 29-30 apprentice mage, 31-32 archmage,",
+         "//      33-40 hydra boss, 32x32 in four 16x16 parts per frame (A: 33-36, B: 37-40; TL, TR, BL, BR)",
          "module sprite_rom (",
          "    input  wire [5:0] id,",
          "    input  wire [3:0] row,",
@@ -772,7 +873,7 @@ def preview(path):
     img = Image.new("RGB", (n * 18 * S, 18 * S), (40, 40, 52))
     px = img.load()
     for sid, art in enumerate(SPRITES):
-        main = MAINS[([0, 0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] + [7] * 13 + [0] * 8)[sid]]
+        main = MAINS[([0, 0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] + [7] * 13 + [0] * 8 + [6] * 8)[sid]]
         for r, v in enumerate(sprite_rows(art, sid)):
             for c in range(16):
                 i = (v >> (4 * c)) & 15

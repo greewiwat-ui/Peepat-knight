@@ -15,7 +15,7 @@ module palette (
                 3'd3: rgb = 12'hB6E; // eye
                 3'd4: rgb = 12'hD54; // brute
                 3'd5: rgb = 12'h968; // bat
-                3'd6: rgb = 12'h6CE; // boss
+                3'd6: rgb = 12'h3BA; // boss
                 3'd7: rgb = 12'hBBC; // metal
                 default: rgb = 12'hFFF;
             endcase
@@ -26,7 +26,7 @@ module palette (
                 3'd3: rgb = 12'h638;
                 3'd4: rgb = 12'h823;
                 3'd5: rgb = 12'h435;
-                3'd6: rgb = 12'h269;
+                3'd6: rgb = 12'h176;
                 3'd7: rgb = 12'h778;
                 default: rgb = 12'h888;
             endcase
