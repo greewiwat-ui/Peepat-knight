@@ -12,8 +12,12 @@
 // in the centre of the room (chest / shrine / portal / boss spot) or in front
 // of a doorway, so every layout can always be crossed.
 //
+// Picture room (pic = 1): the room is a drawn picture (see bg_rom.v). Its solid
+// tiles come from room1_layout and it has one doorway, S, at (19,29),(20,29).
+//
 // kind: 0 floor, 1 wall, 2 crate, 3 door locked, 4 door open
 module room_map (
+    input  wire       pic,
     input  wire [2:0] tpl,
     input  wire [7:0] door_state,
     input  wire [5:0] tx,        // 0..39
@@ -21,6 +25,9 @@ module room_map (
     output reg  [2:0] kind,
     output wire       solid
 );
+    wire pic_solid;
+    room1_layout u_lay (.tx(tx), .ty(ty), .solid(pic_solid));
+
     reg crate, keep_clear;
     reg [1:0] ds;
     reg       is_door;
@@ -69,7 +76,12 @@ module room_map (
         else begin is_door = 1'b0; ds = 2'd0; end
 
         // ---------------- layout priority ----------------
-        if (tx >= 40 || ty >= 30 || ty < 2)
+        if (pic) begin
+            if (ty == 29 && (tx == 19 || tx == 20) && door_state[5:4] != 2'd0)
+                kind = (door_state[5:4] == 2'd2) ? 3'd4 : 3'd3;
+            else
+                kind = pic_solid ? 3'd1 : 3'd0;
+        end else if (tx >= 40 || ty >= 30 || ty < 2)
             kind = 3'd1;                                    // HUD / off-screen counts as wall
         else if (is_door && ds != 2'd0)
             kind = (ds == 2'd2) ? 3'd4 : 3'd3;

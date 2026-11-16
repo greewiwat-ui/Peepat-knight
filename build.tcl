@@ -7,6 +7,7 @@ set part xc7a100tcsg324-1
 file mkdir build
 
 read_verilog [glob src/*.v]
+read_mem     [glob src/*.mem]
 read_xdc constraints/nexys_a7_100t.xdc
 
 synth_design -top top -part $part

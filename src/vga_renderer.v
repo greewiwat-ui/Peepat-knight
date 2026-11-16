@@ -24,6 +24,7 @@ module vga_renderer (
     input  wire [2:0]   room_idx,
     input  wire [1:0]   room_type,
     input  wire [2:0]   room_tpl,
+    input  wire         room_pic,
     input  wire [7:0]   door_state,
     input  wire [7:0]   door_dest,
     input  wire         room_clear,
@@ -144,8 +145,19 @@ module vga_renderer (
     // ---------------- tiles ----------------
     wire [3:0] lx = wx[3:0], ly = wy[3:0];
     wire [2:0] kind, kind_below;
-    room_map rmap  (.tpl(room_tpl), .door_state(door_state), .tx(wx[9:4]), .ty(wy[8:4]),        .kind(kind),       .solid());
-    room_map rmapb (.tpl(room_tpl), .door_state(door_state), .tx(wx[9:4]), .ty(wy[8:4] + 5'd1), .kind(kind_below), .solid());
+    room_map rmap  (.pic(room_pic), .tpl(room_tpl), .door_state(door_state), .tx(wx[9:4]), .ty(wy[8:4]),        .kind(kind),       .solid());
+    room_map rmapb (.pic(room_pic), .tpl(room_tpl), .door_state(door_state), .tx(wx[9:4]), .ty(wy[8:4] + 5'd1), .kind(kind_below), .solid());
+
+    // picture room: the background comes from block RAM instead of tiles.
+    // bg_q arrives one clock later, together with the stage A -> B registers.
+    wire [9:0] bgy = (wy > 10'd479) ? 10'd479 : wy;
+    wire [9:0] bgx = (wx > 10'd639) ? 10'd639 : wx;
+    wire [3:0]  bg_q;
+    wire [11:0] bg_rgb;
+    bg_rom        u_bg    (.clk(clk), .px(bgx[9:1]), .py(bgy[8:1]), .q(bg_q));
+    room1_palette u_bgpal (.idx(bg_q), .rgb(bg_rgb));
+    // door tiles (locked bars / open) are still drawn as tiles on top of the picture
+    wire pic_px = room_pic && (y >= 10'd32) && (kind != 3'd3) && (kind != 3'd4);
 
     // colour themes: floor 1 dungeon, 2 ice cave, 3 volcano, 4 forest ruins
     reg [11:0] c_fa, c_fb, c_wall, c_whi, c_mort, c_top;
@@ -688,6 +700,7 @@ module vga_renderer (
     // =====================================================================
     reg        a_active; reg [9:0] a_x, a_y; reg [1:0] a_state;
     reg [11:0] a_tile; reg a_shadow;
+    reg        a_pic;
     reg        a_c1, a_c2; reg [5:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [2:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
     reg        a_w; reg [5:0] a_wid; reg [3:0] a_wr, a_wc;
     reg        a_it; reg [5:0] a_itid; reg [3:0] a_itr, a_itc; reg a_itdim;
@@ -703,6 +716,7 @@ module vga_renderer (
     always @(posedge clk) begin
         a_active <= active; a_x <= x; a_y <= y; a_state <= state;
         a_tile <= tile_c; a_shadow <= shadow && (state != ST_TITLE);
+        a_pic <= pic_px;
         if (state == ST_TITLE) begin
             a_c1 <= t1_hit; a_c1id <= t1_id; a_c1r <= t1_row; a_c1c <= t1_col; a_c1m <= t1_main; a_c1f <= 0;
             a_c2 <= t2_hit; a_c2id <= t2_id; a_c2r <= t2_row; a_c2c <= t2_col; a_c2m <= t2_main; a_c2f <= 0;
@@ -752,7 +766,7 @@ module vga_renderer (
         if (a_state == ST_TITLE)
             c = (a_x[4] ^ a_y[4]) ? 12'h112 : 12'h001;
         else
-            c = a_shadow ? halfc(a_tile) : a_tile;
+            c = a_shadow ? halfc(a_pic ? bg_rgb : a_tile) : (a_pic ? bg_rgb : a_tile);
         if (a_state == ST_TITLE && (((a_y >= 10'd56 && a_y < 10'd60) || (a_y >= 10'd140 && a_y < 10'd144)) && a_x >= 10'd64 && a_x < 10'd576))
             c = 12'hFC3;
         if (a_glow) c = a_glowc;

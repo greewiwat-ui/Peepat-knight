@@ -45,6 +45,7 @@ module game_core (
     output reg  [2:0]  room_idx,      // 1..5 (5 = boss)
     output reg  [1:0]  room_type,     // 0 battle, 1 treasure, 2 shrine, 3 boss
     output reg  [2:0]  room_tpl,
+    output wire        room_pic,      // this room is the drawn picture room (room 1-1)
     output reg  [7:0]  door_state,    // 2 bits per side N,E,S,W: 0 sealed 1 locked 2 open
     output reg  [7:0]  door_dest,     // 2 bits per side: room type behind the door
     output reg         room_clear,
@@ -358,6 +359,9 @@ module game_core (
         end
     endfunction
 
+    // Room 1 of floor 1 is the drawn classroom picture (assets/room1_classroom.png).
+    assign room_pic = (floor_n == 4'd1) && (room_idx == 3'd1);
+
     // =====================================================================
     // Shared wall checker: 3 x 3 points of the hitbox at (cx, cy).
     // The points are at most 16 px apart, so even a wall that is only one
@@ -381,7 +385,7 @@ module game_core (
             for (gx = 0; gx < 3; gx = gx + 1) begin : g_wx
                 wire [9:0] qx = (gx == 0) ? hx0 : (gx == 1) ? hx1 : hx2;
                 wire [9:0] qy = (gy == 0) ? hy0 : (gy == 1) ? hy1 : hy2;
-                room_map rm (.tpl(room_tpl), .door_state(door_state), .tx(qx[9:4]), .ty(qy[8:4]),
+                room_map rm (.pic(room_pic), .tpl(room_tpl), .door_state(door_state), .tx(qx[9:4]), .ty(qy[8:4]),
                              .kind(), .solid(sol[3*gy + gx]));
             end
         end
@@ -608,7 +612,7 @@ module game_core (
     // ------------------------------------------------------------------
     // Enter a new room through the door on side exit_side of the old room
     // ------------------------------------------------------------------
-    task enter_room(input [1:0] rtype, input [1:0] exit_side, input [2:0] ridx);
+    task enter_room(input [1:0] rtype, input [1:0] exit_side, input [2:0] ridx, input pic);
         reg [1:0] es; reg [3:0] ex_mask; reg [7:0] ds; reg [1:0] d0, d1, d2, d3;
         integer j;
         begin
@@ -622,6 +626,11 @@ module game_core (
             // exits: a random 1-3 of the three other sides
             ex_mask = {rnd[3], rnd[2], rnd[1], rnd[0]} & ~(4'b0001 << es);
             if (ex_mask == 4'b0000) ex_mask = 4'b0001 << exit_side;
+            if (pic) begin
+                // the picture room: start between the tables, the only door is at the bottom
+                px[0] <= 10'd288; py[0] <= 10'd264; px[1] <= 10'd336; py[1] <= 10'd264;
+                ex_mask = 4'b0100;
+            end
             if (rtype == RT_BOSS) ex_mask = 4'b0000;           // the portal is the only way on
             // what lies behind each exit
             d0 = (rnd[9:8]   == 2'd3) ? RT_SHRINE : (rnd[9:8]   == 2'd2) ? RT_TREASURE : RT_BATTLE;
@@ -780,7 +789,7 @@ module game_core (
                         pform[i] <= 0; ptr[i] <= 0;
                     end
                     next_floor_req <= 1'b0;
-                    enter_room(RT_BATTLE, 2'd1, 3'd1);
+                    enter_room(RT_BATTLE, 2'd1, 3'd1, 1'b1);
                     ev_start <= 1'b1;
                 end
                 ST_PLAY: if (!pause) begin
@@ -1315,7 +1324,7 @@ module game_core (
                             floor_n <= (floor_n == 4'd9) ? 4'd9 : floor_n + 1'b1;
                             for (i = 0; i < 2; i = i + 1)
                                 if (two_p && !palive[i]) begin palive[i] <= 1'b1; php[i] <= 3'd2; end
-                            enter_room(RT_BATTLE, 2'd1, 3'd1);
+                            enter_room(RT_BATTLE, 2'd1, 3'd1, 1'b0);
                             flash_t <= 4'd8;
                             ev_power <= 1'b1;
                             ph <= PH_IDLE;
@@ -1352,7 +1361,7 @@ module game_core (
                                     else if (door_state[7:6] == 2'd2 && px[i] <= 10'd2)   begin go_v = 1'b1; go_side = 2'd3; end
                                 end
                             if (go_v) begin
-                                enter_room(door_dest[2*go_side +: 2], go_side, room_idx + 1'b1);
+                                enter_room(door_dest[2*go_side +: 2], go_side, room_idx + 1'b1, 1'b0);
                                 // a fallen partner returns in the next room
                                 if (two_p && !palive[0]) begin palive[0] <= 1'b1; php[0] <= 3'd2; end
                                 if (two_p && !palive[1]) begin palive[1] <= 1'b1; php[1] <= 3'd2; end
@@ -1366,9 +1375,9 @@ module game_core (
                             idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
                         end else if (pend_chest && has_i) begin
                             pend_chest <= 1'b0;
-                            ix[free_i] <= 10'd304; iy[free_i] <= (room_type == RT_BOSS) ? 10'd280 : 10'd224;
+                            ix[free_i] <= 10'd304; iy[free_i] <= (room_type == RT_BOSS || room_pic) ? 10'd280 : 10'd224;
                             itype[free_i] <= IT_CHEST; idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
-                            push_burst(10'd320, (room_type == RT_BOSS) ? 10'd296 : 10'd240, 2'd3, 4'd1, 4'd6);
+                            push_burst(10'd320, (room_type == RT_BOSS || room_pic) ? 10'd296 : 10'd240, 2'd3, 4'd1, 4'd6);
                         end else if (pend_portal && has_i) begin
                             pend_portal <= 1'b0;
                             ix[free_i] <= 10'd304; iy[free_i] <= 10'd150; itype[free_i] <= IT_PORTAL;

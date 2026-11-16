@@ -106,6 +106,7 @@ Program the board with Hardware Manager (Open Target → Program Device).
 1. Create a new RTL project, part **xc7a100tcsg324-1**.
 2. Add every file in `src/` as design sources (top module: `top`).
 3. Add `constraints/nexys_a7_100t.xdc` as the constraint file.
+   Also add `src/room1_bg.mem` as a design source (the picture of room 1-1; `build.tcl` does this for you).
 4. Generate Bitstream, then program the board.
 
 No IP cores are needed: the 25 MHz pixel clock comes from an `MMCME2_BASE` primitive
@@ -186,7 +187,9 @@ room 1-1 -> clear waves -> 1..3 random exits open (icon = room type behind)
 | `src/ps2_keyboard.v` | Receives PS/2 frames from the keyboard and decodes scan code set 2 into both players' commands |
 | `src/input_mux.v` | Merges board buttons and keyboard into the player commands |
 | `src/lfsr.v` | 16-bit Galois LFSR for random rooms and enemies |
-| `src/room_map.v` | Tile type at any (tx, ty): walls, 4 doorways, 8 crate layouts |
+| `src/room_map.v` | Tile type at any (tx, ty): walls, 4 doorways, 8 crate layouts, or the picture room's layout |
+| `src/bg_rom.v` + `src/room1_bg.mem` | Drawn background of room 1-1: 320×240, 16 colours, in block RAM, shown at 2× |
+| `src/room1_layout.v` | Generated: the picture's 16-colour palette and its solid tiles |
 | `src/game_core.v` | All game rules and objects: knights, weapons, 8 enemies, boss, 24 + 32 bullets, 16 particles, 8 items, rooms and floors |
 | `src/vga_renderer.v` | Two-stage pixel pipeline: tiles, shadows, depth-sorted sprites, held weapons, bullets, particles, HUD, text |
 | `src/sprite_rom.v` | 33 sprites, 16×16, 16 colours, incl. the four transformation forms (generated) |
@@ -196,6 +199,14 @@ room 1-1 -> clear waves -> 1..3 random exits open (icon = room type behind)
 | `src/led_ctrl.v` | HP bars and status LEDs |
 | `src/audio_pwm.v` | Sliding square-wave sound effects |
 | `tools/gen_assets.py` | Turns the ASCII-art sprites, palette and font into Verilog, and draws `docs/sprites.png` |
+
+| `tools/gen_room.py` | Turns `assets/room1_classroom.png` into `room1_bg.mem` + `room1_layout.v`, and draws `docs/room1_layout.png` |
+
+**Picture rooms.** Room 1-1 is a drawn picture instead of tiles. To change it, replace
+`assets/room1_classroom.png` (any 4:3 picture; it is reduced to 320×240 and 16 colours), edit the
+`LAYOUT` map of solid tiles in `tools/gen_room.py`, run `python3 tools/gen_room.py` and check
+`docs/room1_layout.png` (solid tiles are tinted red). One picture uses about 307 kbit of the
+board's 4,860 kbit of block RAM.
 
 To change a sprite, edit the ASCII art in `tools/gen_assets.py` and run
 `python3 tools/gen_assets.py`.

@@ -74,6 +74,7 @@ module top #(
     wire         two_p, room_clear;
     wire [3:0]   floor_n, flash_t, shake_t;
     wire [2:0]   room_idx, room_tpl;
+    wire         room_pic;
     wire [3:0]   banner_kind;
     wire [7:0]   door_state, door_dest, banner_t, frame_cnt;
     wire [4:0]   banner_arg;
@@ -112,7 +113,7 @@ module top #(
         .p1_cmd(p1_cmd), .p2_cmd(p2_cmd), .start_btn(start),
         .two_player_sw(sw0), .auto_aim(sw1), .pause(sw15), .rnd(rnd),
         .state(state), .two_p(two_p), .floor_n(floor_n), .room_idx(room_idx), .room_type(room_type),
-        .room_tpl(room_tpl), .door_state(door_state), .door_dest(door_dest), .room_clear(room_clear),
+        .room_tpl(room_tpl), .room_pic(room_pic), .door_state(door_state), .door_dest(door_dest), .room_clear(room_clear),
         .banner_t(banner_t), .banner_kind(banner_kind), .banner_arg(banner_arg),
         .flash_t(flash_t), .shake_t(shake_t), .score(score), .hiscore(hiscore), .frame_cnt(frame_cnt),
         .p_x_flat(p_x), .p_y_flat(p_y), .p_alive_flat(p_alive), .p_hp_flat(p_hp), .p_sh_flat(p_sh),
@@ -136,7 +137,7 @@ module top #(
     vga_renderer u_render (
         .clk(clk), .x(vx), .y(vy), .active(vactive),
         .state(state), .two_p(two_p), .floor_n(floor_n), .room_idx(room_idx), .room_type(room_type),
-        .room_tpl(room_tpl), .door_state(door_state), .door_dest(door_dest), .room_clear(room_clear),
+        .room_tpl(room_tpl), .room_pic(room_pic), .door_state(door_state), .door_dest(door_dest), .room_clear(room_clear),
         .banner_t(banner_t), .banner_kind(banner_kind), .banner_arg(banner_arg),
         .flash_t(flash_t), .shake_t(shake_t), .score(score), .hiscore(hiscore), .frame_cnt(frame_cnt),
         .paused(sw15), .auto_aim(sw1),
