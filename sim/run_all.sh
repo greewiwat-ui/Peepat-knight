@@ -8,14 +8,16 @@ mkdir -p sim/out
 echo "== vga_sync =="
 iverilog -g2005 -o sim/tb_vga.vvp sim/tb_vga_sync.v src/vga_sync.v && vvp -n sim/tb_vga.vvp
 
+echo "== picture rooms =="
+iverilog -g2005 -o sim/tb_pic.vvp sim/tb_picture_rooms.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_pic.vvp
 echo "== keyboard =="
 iverilog -g2005 -Isim -o sim/tb_kbd.vvp sim/tb_ps2_keyboard.v src/ps2_keyboard.v && vvp -n sim/tb_kbd.vvp
 
 echo "== transformations =="
-iverilog -g2005 -o sim/tb_tf.vvp sim/tb_transform.v src/game_core.v src/room_map.v src/room1_layout.v src/lfsr.v && vvp -n sim/tb_tf.vvp
+iverilog -g2005 -o sim/tb_tf.vvp sim/tb_transform.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_tf.vvp
 
 echo "== enemy AI =="
-iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.v src/room1_layout.v src/lfsr.v && vvp -n sim/tb_ai.vvp
+iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_ai.vvp
 
 echo "== whole game (Verilator) =="
 verilator --binary --timing -DSIM -O3 -Wno-fatal -Wno-lint -Wno-style \

@@ -106,7 +106,7 @@ Program the board with Hardware Manager (Open Target → Program Device).
 1. Create a new RTL project, part **xc7a100tcsg324-1**.
 2. Add every file in `src/` as design sources (top module: `top`).
 3. Add `constraints/nexys_a7_100t.xdc` as the constraint file.
-   Also add `src/room1_bg.mem` as a design source (the picture of room 1-1; `build.tcl` does this for you).
+   Also add `src/rooms_bg.mem` as a design source (the picture of room 1-1; `build.tcl` does this for you).
 4. Generate Bitstream, then program the board.
 
 No IP cores are needed: the 25 MHz pixel clock comes from an `MMCME2_BASE` primitive
@@ -123,6 +123,7 @@ sim/run_all.sh
 | Testbench | What it checks |
 | --- | --- |
 | `sim/tb_vga_sync.v` | 800 clocks per line, 525 lines, 640 visible pixels, sync pulse widths |
+| `sim/tb_picture_rooms.v` | In the lecture hall a knight can walk along every gap between bench rows, and bench edges still block him |
 | `sim/tb_ps2_keyboard.v` | Every key of both players, Down arrow (E0 72) vs Numpad 2 (72), six keys held, key repeat, bad parity, broken frame, against a keyboard model (`sim/kbd.vh`) |
 | `sim/tb_transform.v` | All five forms: weapon pick-ups trigger the right form, banner, flash, invincibility and bonuses (Gunslinger fire rate, Archmage energy cost) |
 | `sim/tb_enemy_ai.v` | A slime trapped behind a crate wall finds its way around it (wall following) |
@@ -188,8 +189,8 @@ room 1-1 -> clear waves -> 1..3 random exits open (icon = room type behind)
 | `src/input_mux.v` | Merges board buttons and keyboard into the player commands |
 | `src/lfsr.v` | 16-bit Galois LFSR for random rooms and enemies |
 | `src/room_map.v` | Tile type at any (tx, ty): walls, 4 doorways, 8 crate layouts, or the picture room's layout |
-| `src/bg_rom.v` + `src/room1_bg.mem` | Drawn background of room 1-1: 320×240, 16 colours, in block RAM, shown at 2× |
-| `src/room1_layout.v` | Generated: the picture's 16-colour palette and its solid tiles |
+| `src/bg_rom.v` + `src/rooms_bg.mem` | Drawn backgrounds of rooms 1-1 and 1-2: 320×240, 16 colours each, in block RAM, shown at 2× |
+| `src/rooms_layout.v` | Generated: each picture's 16-colour palette and its solid map (8×8 px cells) |
 | `src/game_core.v` | All game rules and objects: knights, weapons, 8 enemies, boss, 24 + 32 bullets, 16 particles, 8 items, rooms and floors |
 | `src/vga_renderer.v` | Two-stage pixel pipeline: tiles, shadows, depth-sorted sprites, held weapons, bullets, particles, HUD, text |
 | `src/sprite_rom.v` | 33 sprites, 16×16, 16 colours, incl. the four transformation forms (generated) |
@@ -200,13 +201,16 @@ room 1-1 -> clear waves -> 1..3 random exits open (icon = room type behind)
 | `src/audio_pwm.v` | Sliding square-wave sound effects |
 | `tools/gen_assets.py` | Turns the ASCII-art sprites, palette and font into Verilog, and draws `docs/sprites.png` |
 
-| `tools/gen_room.py` | Turns `assets/room1_classroom.png` into `room1_bg.mem` + `room1_layout.v`, and draws `docs/room1_layout.png` |
+| `tools/gen_room.py` | Turns `assets/room1_classroom.png` into `rooms_bg.mem` + `room1_layout.v`, and draws `docs/room1_layout.png` |
 
-**Picture rooms.** Room 1-1 is a drawn picture instead of tiles. To change it, replace
-`assets/room1_classroom.png` (any 4:3 picture; it is reduced to 320×240 and 16 colours), edit the
-`LAYOUT` map of solid tiles in `tools/gen_room.py`, run `python3 tools/gen_room.py` and check
-`docs/room1_layout.png` (solid tiles are tinted red). One picture uses about 307 kbit of the
-board's 4,860 kbit of block RAM.
+**Picture rooms.** Rooms 1-1 (classroom) and 1-2 (lecture hall) are drawn pictures instead of
+tiles. Each picture is squeezed to 4:3, reduced to 320×240 and 16 colours. Its solid areas are
+set in `tools/gen_room.py` (a hand-drawn tile map for room 1, shapes in screen pixels for room 2)
+at 8×8 px resolution; only the top edge of furniture is solid so knights can walk between rows
+of desks. Run `python3 tools/gen_room.py` and check `docs/room*_layout.png` (solid cells are
+tinted red). Each picture uses about 307 kbit of the board's 4,860 kbit of block RAM. To add a
+picture: add it to `ROOMS` in the script, then widen `mem` in `bg_rom.v` and `pic_of` in
+`game_core.v`.
 
 To change a sprite, edit the ASCII art in `tools/gen_assets.py` and run
 `python3 tools/gen_assets.py`.

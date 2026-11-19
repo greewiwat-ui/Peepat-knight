@@ -1,30 +1,39 @@
 #!/usr/bin/env python3
-"""Turn a drawn room picture into game data for Peepat Knight.
+"""Turn drawn room pictures into game data for Peepat Knight.
 
     python3 tools/gen_room.py
 
-Input : assets/room1_classroom.png  (any 4:3 picture)
-Output: src/room1_bg.mem     320x240 pixels, 4 bits each (16-colour palette index)
-        src/room1_layout.v   the 16-colour palette + which tiles are solid
-        docs/room1_layout.png  preview: the picture as the game shows it, solid tiles in red
+Inputs : assets/room1_classroom.png, assets/room2_lecture_hall.png
+Outputs: src/rooms_bg.mem       every picture, 320x240 pixels, 4 bits each, one after the other
+         src/rooms_layout.v     each picture's 16-colour palette + its solid map
+         docs/roomN_layout.png  preview: the picture as the game shows it, solid cells tinted red
 
-The picture is shown at 2x (640x480). The top 32 px are covered by the HUD.
+Each picture is squeezed to 4:3, reduced to 320x240 and 16 colours, and shown at 2x
+(640x480). The top 32 px are covered by the HUD.
 
-LAYOUT is the collision map: 40 x 30 tiles of 16 px.
-    #  solid (wall, table, counter ...)      .  floor
-A knight's hitbox is checked at its head, middle and feet, so a tile row marked
-solid stops the knight when his HEAD reaches it from below or his FEET reach it
-from above. Mark the upper part of furniture only: the knight can then stand
-in front of a table and overlap it, which looks right in this camera angle.
-The only doorway of this room is tiles (19,29) and (20,29) at the bottom.
+Collision is a grid of 8x8-pixel cells (80 x 60). A knight's hitbox is the area
+from 4 to 27 px inside his 32x32 sprite, checked at head, middle and feet. A
+gap between two solid lines must therefore be at least 24 px (3 cells) tall
+for a knight to walk through it; 5-6 cells is comfortable.
+
+Mark only the TOP edge of furniture as solid: the knight can then stand in
+front of a table or chairs and overlap them, which looks right for this
+camera angle (sprites are always drawn on top of the picture).
+
+Every picture room has one doorway at the bottom centre, (x 304-335, y 464-479).
 """
 import os
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
+W, H = 80, 60                    # collision cells of 8 px
 
-LAYOUT = """
+
+# --------------------------------------------------------------------------
+# Room 1 (floor 1, room 1): classroom. Solid map drawn by hand in 16 px tiles.
+# --------------------------------------------------------------------------
+ROOM1_TILES = """
 ########################################
 ########################################
 ########################################
@@ -56,66 +65,125 @@ LAYOUT = """
 #################......#################
 ###################..###################
 """.strip("\n").split("\n")
-assert len(LAYOUT) == 30 and all(len(r) == 40 for r in LAYOUT), "LAYOUT must be 30 rows of 40"
+
+
+def room1_layout():
+    assert len(ROOM1_TILES) == 30 and all(len(r) == 40 for r in ROOM1_TILES)
+    return [[ROOM1_TILES[cy // 2][cx // 2] == "#" for cx in range(W)] for cy in range(H)]
+
+
+# --------------------------------------------------------------------------
+# Room 2 (floor 1, room 2): lecture hall with 4 rows of long benches on each
+# side of a centre aisle. Built from shapes in screen pixels (640 x 480).
+# --------------------------------------------------------------------------
+def room2_layout():
+    def solid_at(x, y):
+        # floor outline: back wall at y = 144, side walls slant out until y = 282,
+        # front wall at y = 430, doorway in the front wall at x 280..360
+        if y < 144:
+            return True
+        if y < 282:
+            t = (y - 144) / (282 - 144)
+            left, right = 54 - 38 * t, 586 + 38 * t
+        else:
+            left, right = 16, 624
+        if x < left or x > right:
+            return True
+        if y >= 430 and not (280 <= x <= 360):
+            return True
+        # lecturer's desk and bin against the back wall
+        if 126 <= x <= 196 and y < 156:
+            return True
+        if 56 <= x <= 78 and y < 152:
+            return True
+        # benches: only their top edge (one 8 px line) is solid, so the
+        # gaps between rows of chairs can be walked through
+        for top in (164, 216, 268, 320):
+            if top <= y < top + 8 and (78 <= x <= 273 or 368 <= x <= 563):
+                return True
+        return False
+    return [[solid_at(cx * 8 + 4, cy * 8 + 4) for cx in range(W)] for cy in range(H)]
+
+
+ROOMS = [
+    ("room1_classroom.png",    room1_layout),
+    ("room2_lecture_hall.png", room2_layout),
+]
+
+
+def door_free(lay):
+    # the doorway cells at the bottom centre are always floor (the game draws the door there)
+    for cy in range(56, 60):
+        for cx in range(38, 42):
+            lay[cy][cx] = False
+    return lay
 
 
 def main():
-    src = Image.open(os.path.join(ROOT, "assets", "room1_classroom.png")).convert("RGB")
-    small = src.resize((320, 240), Image.LANCZOS)
-    q = small.quantize(colors=16, method=Image.MEDIANCUT, dither=Image.NONE)
-    pal = q.getpalette()[:48]
-    pal12 = [((pal[3*i] + 8) // 17, (pal[3*i+1] + 8) // 17, (pal[3*i+2] + 8) // 17) for i in range(16)]
-    idx = list(q.tobytes())
+    all_idx, pals, lays = [], [], []
+    for n, (fname, make_layout) in enumerate(ROOMS, 1):
+        src = Image.open(os.path.join(ROOT, "assets", fname)).convert("RGB")
+        small = src.resize((320, 240), Image.LANCZOS)
+        q = small.quantize(colors=16, method=Image.MEDIANCUT, dither=Image.NONE)
+        pal = (q.getpalette() + [0] * 48)[:48]
+        pal12 = [((pal[3*i] + 8) // 17, (pal[3*i+1] + 8) // 17, (pal[3*i+2] + 8) // 17) for i in range(16)]
+        idx = list(q.tobytes())
+        lay = door_free(make_layout())
+        all_idx += idx; pals.append(pal12); lays.append(lay)
 
-    with open(os.path.join(ROOT, "src", "room1_bg.mem"), "w") as f:
-        f.write("// AUTO-GENERATED by tools/gen_room.py: 320x240 palette indices, row by row\n")
-        for y in range(240):
-            f.write("".join(f"{idx[y*320+x]:X}\n" for x in range(320)))
+        prev = Image.new("RGB", (640, 480)); pp = prev.load()
+        for y in range(480):
+            for x in range(640):
+                r, g, b = pal12[idx[(y // 2) * 320 + x // 2]]
+                c = (r * 17, g * 17, b * 17)
+                if lay[y // 8][x // 8]:
+                    c = ((c[0] + 255) // 2, c[1] // 2, c[2] // 2)
+                if x % 16 == 0 or y % 16 == 0:
+                    c = tuple(v * 3 // 4 for v in c)
+                pp[x, y] = c
+        prev.save(os.path.join(ROOT, "docs", f"room{n}_layout.png"))
+
+    with open(os.path.join(ROOT, "src", "rooms_bg.mem"), "w") as f:
+        f.write("// AUTO-GENERATED by tools/gen_room.py: %d pictures of 320x240 palette indices\n" % len(ROOMS))
+        f.write("".join(f"{v:X}\n" for v in all_idx))
 
     o = ["// AUTO-GENERATED by tools/gen_room.py -- do not edit by hand.",
-         "// Data for the picture room (room 1-1): its 16 colours and its solid tiles.",
-         "module room1_palette (",
+         "// Picture rooms: pic 1 = classroom (1-1), pic 2 = lecture hall (1-2).",
+         "",
+         "// the 16 colours of each picture",
+         "module rooms_palette (",
+         "    input  wire [1:0]  pic,",
          "    input  wire [3:0]  idx,",
          "    output reg  [11:0] rgb",
          ");",
          "    always @* begin",
-         "        case (idx)"]
-    for i, (r, g, b) in enumerate(pal12):
-        o.append(f"            4'd{i:<2}: rgb = 12'h{r:X}{g:X}{b:X};")
-    o += ["        endcase", "    end", "endmodule", "",
-          "// solid = 1 where a knight, enemy or bullet cannot go (tile 16 px, 40 x 30)",
-          "module room1_layout (",
-          "    input  wire [5:0] tx,",
-          "    input  wire [4:0] ty,",
+         "        case ({pic, idx})"]
+    for n, pal12 in enumerate(pals, 1):
+        for i, (r, g, b) in enumerate(pal12):
+            o.append(f"            6'h{(n << 4) | i:02X}: rgb = 12'h{r:X}{g:X}{b:X};")
+    o += ["            default: rgb = 12'h000;", "        endcase", "    end", "endmodule", "",
+          "// solid = 1 where a knight, enemy or bullet cannot go. Cells are 8 x 8 px (80 x 60).",
+          "module rooms_layout (",
+          "    input  wire [1:0] pic,",
+          "    input  wire [6:0] cx,      // 0..79",
+          "    input  wire [5:0] cy,      // 0..59",
           "    output wire       solid",
           ");",
-          "    reg [39:0] row;      // bit n = tile column n",
+          "    reg [79:0] row;            // bit n = cell column n",
           "    always @* begin",
-          "        case (ty)"]
-    for y, r in enumerate(LAYOUT):
-        v = sum(1 << x for x, ch in enumerate(r) if ch == "#")
-        o.append(f"            5'd{y:<2}: row = 40'h{v:010X};   // {r}")
-    o += ["            default: row = 40'hFFFFFFFFFF;",
+          "        case ({pic, cy})"]
+    for n, lay in enumerate(lays, 1):
+        for y, r in enumerate(lay):
+            v = sum(1 << x for x, b in enumerate(r) if b)
+            txt = "".join("#" if b else "." for b in r)
+            o.append(f"            8'h{(n << 6) | y:02X}: row = 80'h{v:020X};   // {txt}")
+    o += ["            default: row = {80{1'b1}};",
           "        endcase", "    end",
-          "    assign solid = (tx >= 6'd40) ? 1'b1 : row[tx];",
+          "    assign solid = (cx >= 7'd80) ? 1'b1 : row[cx];",
           "endmodule"]
-    with open(os.path.join(ROOT, "src", "room1_layout.v"), "w") as f:
+    with open(os.path.join(ROOT, "src", "rooms_layout.v"), "w") as f:
         f.write("\n".join(o) + "\n")
-
-    # preview
-    prev = Image.new("RGB", (640, 480))
-    pp = prev.load()
-    for y in range(480):
-        for x in range(640):
-            r, g, b = pal12[idx[(y // 2) * 320 + x // 2]]
-            c = (r * 17, g * 17, b * 17)
-            if LAYOUT[y // 16][x // 16] == "#":
-                c = ((c[0] + 255) // 2, c[1] // 2, c[2] // 2)
-            if x % 16 == 0 or y % 16 == 0:
-                c = tuple(v * 3 // 4 for v in c)
-            pp[x, y] = c
-    prev.save(os.path.join(ROOT, "docs", "room1_layout.png"))
-    print("wrote src/room1_bg.mem, src/room1_layout.v, docs/room1_layout.png")
+    print("wrote src/rooms_bg.mem, src/rooms_layout.v, docs/room*_layout.png")
 
 
 if __name__ == "__main__":

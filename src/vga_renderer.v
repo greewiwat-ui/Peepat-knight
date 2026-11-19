@@ -24,7 +24,7 @@ module vga_renderer (
     input  wire [2:0]   room_idx,
     input  wire [1:0]   room_type,
     input  wire [2:0]   room_tpl,
-    input  wire         room_pic,
+    input  wire [1:0]   room_pic,      // 0 tile room, 1-2 picture room
     input  wire [7:0]   door_state,
     input  wire [7:0]   door_dest,
     input  wire         room_clear,
@@ -145,8 +145,8 @@ module vga_renderer (
     // ---------------- tiles ----------------
     wire [3:0] lx = wx[3:0], ly = wy[3:0];
     wire [2:0] kind, kind_below;
-    room_map rmap  (.pic(room_pic), .tpl(room_tpl), .door_state(door_state), .tx(wx[9:4]), .ty(wy[8:4]),        .kind(kind),       .solid());
-    room_map rmapb (.pic(room_pic), .tpl(room_tpl), .door_state(door_state), .tx(wx[9:4]), .ty(wy[8:4] + 5'd1), .kind(kind_below), .solid());
+    room_map rmap  (.pic(room_pic), .tpl(room_tpl), .door_state(door_state), .tx(wx[9:4]), .ty(wy[8:4]),        .sx(wx[3]), .sy(wy[3]), .kind(kind),       .solid());
+    room_map rmapb (.pic(room_pic), .tpl(room_tpl), .door_state(door_state), .tx(wx[9:4]), .ty(wy[8:4] + 5'd1), .sx(wx[3]), .sy(wy[3]), .kind(kind_below), .solid());
 
     // picture room: the background comes from block RAM instead of tiles.
     // bg_q arrives one clock later, together with the stage A -> B registers.
@@ -154,10 +154,10 @@ module vga_renderer (
     wire [9:0] bgx = (wx > 10'd639) ? 10'd639 : wx;
     wire [3:0]  bg_q;
     wire [11:0] bg_rgb;
-    bg_rom        u_bg    (.clk(clk), .px(bgx[9:1]), .py(bgy[8:1]), .q(bg_q));
-    room1_palette u_bgpal (.idx(bg_q), .rgb(bg_rgb));
+    bg_rom        u_bg    (.clk(clk), .pic(room_pic), .px(bgx[9:1]), .py(bgy[8:1]), .q(bg_q));
+    rooms_palette u_bgpal (.pic(room_pic), .idx(bg_q), .rgb(bg_rgb));
     // door tiles (locked bars / open) are still drawn as tiles on top of the picture
-    wire pic_px = room_pic && (y >= 10'd32) && (kind != 3'd3) && (kind != 3'd4);
+    wire pic_px = (room_pic != 2'd0) && (y >= 10'd32) && (kind != 3'd3) && (kind != 3'd4);
 
     // colour themes: floor 1 dungeon, 2 ice cave, 3 volcano, 4 forest ruins
     reg [11:0] c_fa, c_fb, c_wall, c_whi, c_mort, c_top;

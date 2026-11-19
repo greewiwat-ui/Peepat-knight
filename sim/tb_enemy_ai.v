@@ -28,7 +28,7 @@ module tb_enemy_ai;
 
         @(negedge clk);
         force g.room_tpl = 3'd3;                           // crate walls
-        force g.room_idx = 3'd2;                           // not room 1 (the picture room has its own layout)
+        force g.room_idx = 3'd3;                           // a tile room (1-1 and 1-2 are pictures)
         for (i = 1; i < 8; i = i + 1) g.ealive[i] = 0;
         for (i = 0; i < 8; i = i + 1) g.ialv[i] = 0;
         g.ealive[0] = 1; g.etype[0] = 0; g.ex[0] = 196; g.ey[0] = 100; g.edet[0] = 0;

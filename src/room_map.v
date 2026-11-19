@@ -12,21 +12,24 @@
 // in the centre of the room (chest / shrine / portal / boss spot) or in front
 // of a doorway, so every layout can always be crossed.
 //
-// Picture room (pic = 1): the room is a drawn picture (see bg_rom.v). Its solid
-// tiles come from room1_layout and it has one doorway, S, at (19,29),(20,29).
+// Picture rooms (pic = 1 classroom, 2 lecture hall): the room is a drawn picture
+// (see bg_rom.v). Solid areas come from rooms_layout, in 8 x 8 px cells, so the
+// two sub-tile bits sx, sy (bit 3 of the pixel position) are needed too.
+// A picture room has one doorway, S, at tiles (19,29),(20,29).
 //
 // kind: 0 floor, 1 wall, 2 crate, 3 door locked, 4 door open
 module room_map (
-    input  wire       pic,
+    input  wire [1:0] pic,       // 0 = tile room, 1-2 = picture room
     input  wire [2:0] tpl,
     input  wire [7:0] door_state,
     input  wire [5:0] tx,        // 0..39
     input  wire [4:0] ty,        // 0..29
+    input  wire       sx, sy,    // which half of the tile (picture rooms only)
     output reg  [2:0] kind,
     output wire       solid
 );
     wire pic_solid;
-    room1_layout u_lay (.tx(tx), .ty(ty), .solid(pic_solid));
+    rooms_layout u_lay (.pic(pic), .cx({tx, sx}), .cy({ty, sy}), .solid(pic_solid));
 
     reg crate, keep_clear;
     reg [1:0] ds;
@@ -76,7 +79,7 @@ module room_map (
         else begin is_door = 1'b0; ds = 2'd0; end
 
         // ---------------- layout priority ----------------
-        if (pic) begin
+        if (pic != 2'd0) begin
             if (ty == 29 && (tx == 19 || tx == 20) && door_state[5:4] != 2'd0)
                 kind = (door_state[5:4] == 2'd2) ? 3'd4 : 3'd3;
             else
