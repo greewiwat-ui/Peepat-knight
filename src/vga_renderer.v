@@ -375,10 +375,16 @@ module vga_renderer (
                 dside_st  = door_state[2*i +: 2];
                 dside_dst = door_dest[2*i +: 2];
                 case (i)
-                    0: begin idx_ = wx - 10'd312; idy_ = wy - 10'd32;  end
-                    1: begin idx_ = wx - 10'd624; idy_ = wy - 10'd248; end
+                    0: begin                     // N: top of the room, or on the club room's back door
+                        idx_ = wx - ((room_pic == 3'd4) ? 10'd376 : 10'd312);
+                        idy_ = wy - ((room_pic == 3'd4) ? 10'd96 : 10'd32);
+                    end
+                    1: begin idx_ = wx - 10'd620;      // E doorway of the picture
+                             idy_ = wy - ((room_pic == 3'd1) ? 10'd279 : (room_pic == 3'd2) ? 10'd325 : 10'd248); end
                     2: begin idx_ = wx - 10'd312; idy_ = wy - 10'd464; end
-                    default: begin idx_ = wx; idy_ = wy - 10'd248; end
+                    default: begin idx_ = wx - 10'd4;  // W doorway of the picture
+                             idy_ = wy - ((room_pic == 3'd1) ? 10'd387 : (room_pic == 3'd2) ? 10'd325 :
+                                          (room_pic == 3'd3) ? 10'd407 : 10'd248); end
                 endcase
                 if (dside_st == 2'd2 && idx_ < 16 && idy_ < 16) begin
                     it_hit = 1; it_row = idy_[3:0]; it_col = idx_[3:0];

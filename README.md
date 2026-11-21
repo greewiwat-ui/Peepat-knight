@@ -5,8 +5,10 @@ written in Verilog. CPE222 Digital Electronics and Logic Design — Final Projec
 
 Every room is one of the department's real rooms — a classroom, a lecture hall, a meeting
 room and a club room, drawn as pictures — picked at random each time (never the same room twice in a row).
-A floor is three rooms and then the boss. Clear a room and its door opens; the icon on the door
-tells you what is behind it (battle, treasure, shrine or the boss). Open chests for new
+A floor is three rooms and then the boss. Rooms have more than one way out — the classroom and
+lecture hall have doorways left, right and at the front, the meeting room left and front, the club
+room front and its back door — and a random set of them opens when the room is cleared; the
+icon on each open doorway tells you what is behind it (battle, treasure, shrine or the boss). Open chests for new
 weapons — picking up the weapon you already hold levels it up. Beat the three-headed CPE Hydra,
 step into the portal and the next floor begins, with tougher monsters.
 
@@ -20,7 +22,8 @@ The hero levels up with EXP from kills and changes outfit (`docs/levels.png`, fr
 photo hero and the circuit monsters were added; run `sim/make_video.sh` to record a new one.
 Current screenshots: `docs/levels.png`, `docs/enemies_ingame.png`, `docs/room1.png`,
 `docs/room2.png`, `docs/room3.png`, `docs/room3_gap.png` (walking between the chair rows; `sim/tb_top.v +gap`),
-`docs/room4.png` and `docs/room4_behind_table.png` (`sim/tb_top.v +club`).*
+`docs/room4.png` and `docs/room4_behind_table.png` (`sim/tb_top.v +club`), `docs/doors.png`
+(open doorways with their icons; `sim/tb_top.v +doors`).*
 
 | Title | Room 1-1 | Treasure! |
 | --- | --- | --- |
@@ -127,7 +130,7 @@ sim/run_all.sh
 | --- | --- |
 | `sim/tb_vga_sync.v` | 800 clocks per line, 525 lines, 640 visible pixels, sync pulse widths |
 | `sim/tb_top.v +zoo` | One of each enemy type (resistor, op-amp, capacitor, LED, Nexys A7) in the first room; the hero levels up to LV3 on the way; the bot beats them all |
-| `sim/tb_picture_rooms.v` | A hero can walk along every gap between bench rows in the lecture hall and between chair rows in the meeting room, and all the way round the big table in the club room; the furniture still blocks him |
+| `sim/tb_picture_rooms.v` | A hero can walk along every gap between bench rows in the lecture hall and between chair rows in the meeting room, and all the way round the big table in the club room; the furniture still blocks him. Every side doorway and the club room's back door: a wall while locked, an exit once open |
 | `sim/tb_ps2_keyboard.v` | Every key of both players, Down arrow (E0 72) vs Numpad 2 (72), six keys held, key repeat, bad parity, broken frame, against a keyboard model (`sim/kbd.vh`) |
 | `sim/tb_levels.v` | EXP per enemy type, LV2 at 12 and LV3 at 60 EXP for both heroes, banner, full heal, invincibility, LV3 fire rate / damage / energy cost, EXP stops at 255 |
 | `sim/tb_enemy_ai.v` | In the meeting room, a resistor behind a group of tables finds its way past them (wall following) |
@@ -208,6 +211,7 @@ room 1-1 (random department room) -> clear waves -> the door opens (icon = room 
 
 | `tools/gen_face.py` | Shrinks `assets/hero_face*.png` (head cut out of a photo) to 26×30 pixels, 14 colours + outline |
 | `tools/chibi.py` | Draws the hero's body in the three outfits (used by `gen_assets.py`) |
+| `tools/add_doors.py` | Draws the side doorways into the classroom, lecture hall and meeting room pictures (keeps the `_original.png` files) |
 | `tools/edit_room4.py` | Edits the club room picture: moves the big table forward so there is floor behind it (keeps `assets/room4_club_room_original.png`) |
 | `tools/gen_room.py` | Turns the room pictures in `assets/` into `rooms_bg.mem` + `rooms_layout.v`, and draws `docs/room*_layout.png` |
 

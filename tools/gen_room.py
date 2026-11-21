@@ -150,7 +150,8 @@ def room3_layout():
 # Free floor: a loop all round the table (over the chairs, and the floor
 # behind it), in front of the boxes on both sides, and the corner on the right.
 # The picture was edited for this (tools/edit_room4.py): the table group is
-# squashed a little and moved forward, and the strip behind it is floor.
+# squashed a little and moved forward (its top is now at y 208 on screen),
+# and the strip behind it is tiled floor.
 # --------------------------------------------------------------------------
 def room4_layout():
     # Only the big pieces are solid, and only their back part, so heroes can
@@ -178,7 +179,9 @@ def room4_layout():
             return True
         # the big table (moved forward in the picture so there is floor behind it);
         # the chairs are free, so heroes can walk all the way round the table
-        if 246 <= x <= 422 and 216 <= y < 386:
+        if 486 <= x <= 548 and 344 <= y <= 414:       # the office chair on its own (bottom right)
+            return True
+        if 246 <= x <= 422 and 212 <= y < 386:
             return True
         return False
     return [[solid_at(cx * 8 + 4, cy * 8 + 4) for cx in range(W)] for cy in range(H)]

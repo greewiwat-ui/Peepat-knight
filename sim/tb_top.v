@@ -245,6 +245,24 @@ module tb_top;
             wait_frames(3);
             capture(frame + 1);
             wait_frames(3);
+        end else if ($test$plusargs("doors")) begin
+            // screenshot: cleared rooms with all their doorways open (icon = what is behind)
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(2);
+            for (t = 1; t <= 3; t = t + 1) begin
+                @(negedge clk);
+                dut.u_game.room_pic_r = t;
+                for (x0 = 0; x0 < 8; x0 = x0 + 1) dut.u_game.ealive[x0] = 0;
+                dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0; dut.u_game.room_clear = 1;
+                dut.u_game.door_state = (t == 3) ? 8'b10_10_00_00 : 8'b10_10_10_00;
+                dut.u_game.door_dest  = 8'b10_00_01_00;              // W shrine, S battle, E treasure
+                dut.u_game.px[0] = 10'd300; dut.u_game.py[0] = (t == 1) ? 10'd264 : 10'd384;
+                wait_frames(4);
+                capture(frame + 1);
+                wait_frames(3);
+            end
+            check(st == 1, "rooms with their doorways open");
         end else if ($test$plusargs("gameover")) begin
             sw[1] = 0;
             #400 rst_n = 1;

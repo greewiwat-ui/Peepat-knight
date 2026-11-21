@@ -365,6 +365,7 @@ module game_core (
     // room too - is picked at random, never the same as the room just left.
     // A floor is 3 rooms and then the boss.
     reg  [2:0] room_pic_r, pic_n;
+    reg  [3:0] avail;
     localparam [2:0] NPIC = 3'd4;    // number of room pictures
     assign room_pic = room_pic_r;
 
@@ -654,7 +655,11 @@ module game_core (
                 end else begin                  // club room: in front of the big table
                     px[0] <= 10'd288; py[0] <= 10'd400; px[1] <= 10'd328; py[1] <= 10'd400;
                 end
-                ex_mask = 4'b0100;
+                // which doorways this room has ({W, S, E, N}); a random set of them opens
+                avail = (pic_n == 3'd1) ? 4'b1110 : (pic_n == 3'd2) ? 4'b1110 :
+                        (pic_n == 3'd3) ? 4'b1100 : 4'b0101;
+                ex_mask = rnd[3:0] & avail;
+                if (ex_mask == 4'b0000) ex_mask = 4'b0100;
             end
             if (rtype == RT_BOSS) ex_mask = 4'b0000;           // the portal is the only way on
             // what lies behind each exit
@@ -1399,7 +1404,8 @@ module game_core (
                             go_v = 1'b0; go_side = 2'd0;
                             for (i = 0; i < 2; i = i + 1)
                                 if (palive[i] && (i == 0 || two_p) && !go_v) begin
-                                    if (door_state[1:0] == 2'd2 && py[i] <= 10'd30)       begin go_v = 1'b1; go_side = 2'd0; end
+                                    // (the club room's back door is in the picture's back wall, higher up the room)
+                                    if (door_state[1:0] == 2'd2 && py[i] <= ((room_pic == 3'd4) ? 10'd124 : 10'd30)) begin go_v = 1'b1; go_side = 2'd0; end
                                     else if (door_state[3:2] == 2'd2 && px[i] >= 10'd610) begin go_v = 1'b1; go_side = 2'd1; end
                                     else if (door_state[5:4] == 2'd2 && py[i] >= 10'd450) begin go_v = 1'b1; go_side = 2'd2; end
                                     else if (door_state[7:6] == 2'd2 && px[i] <= 10'd2)   begin go_v = 1'b1; go_side = 2'd3; end

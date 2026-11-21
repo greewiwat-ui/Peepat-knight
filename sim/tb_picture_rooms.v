@@ -15,6 +15,34 @@ module tb_picture_rooms;
     task frame; begin @(negedge clk) tick = 1; @(negedge clk) tick = 0; repeat (3000) @(posedge clk); end endtask
     integer f, i, gy, fails = 0, x0, x1;
     integer gaps [0:2];
+
+    // side doorway check: locked it is a wall, open it leads to the next room
+    task side_door(input [2:0] pic, input [1:0] side, input [9:0] sx, input [9:0] sy, input [80*8:1] name);
+        integer n, r0;
+        reg [6:0] c;
+        begin
+            c = (side == 2'd1) ? 7'b0001000 : 7'b0000100;           // walk right (E) or left (W)
+            // locked
+            @(negedge clk); g.room_pic_r = pic; g.room_clear = 0; g.spawn_left = 0; g.waves_left = 0;
+            g.door_state = 8'b0; g.door_state[2*side +: 2] = 2'd1;
+            g.ealive[7] = 1; g.espawn[7] = 0; g.ehp[7] = 30; g.etype[7] = 0;
+            g.px[0] = sx; g.py[0] = sy; cmd = c;
+            for (n = 0; n < 60; n = n + 1) begin g.pinv[0] = 63; g.ex[7] = 300; g.ey[7] = 120; frame; end
+            cmd = 0;
+            if (g.px[0] > 6 && g.px[0] < 604) $display("PASS  %0s: locked doorway is a wall (stopped at x=%0d)", name, g.px[0]);
+            else begin $display("FAIL  %0s: walked through the locked doorway (x=%0d)", name, g.px[0]); fails = fails + 1; end
+            // open
+            @(negedge clk); g.ealive[7] = 0; g.room_clear = 1;
+            g.door_state[2*side +: 2] = 2'd2; g.door_dest = 8'b0; g.door_dest[2*side +: 2] = 2'd1;
+            g.px[0] = sx; g.py[0] = sy; r0 = g.room_idx; cmd = c;
+            for (n = 0; n < 80 && g.room_idx == r0; n = n + 1) begin g.pinv[0] = 63; frame; end
+            cmd = 0;
+            if (g.room_idx == r0 + 1 && g.room_type == 1) $display("PASS  %0s: open doorway leads on", name);
+            else begin $display("FAIL  %0s: open doorway did not lead on (x=%0d y=%0d)", name, g.px[0], g.py[0]); fails = fails + 1; end
+            @(negedge clk); g.room_idx = 3'd1;
+        end
+    endtask
+
     initial begin
         gaps[0] = 176; gaps[1] = 228; gaps[2] = 280;
         repeat (5) @(posedge clk); rst = 0;
@@ -91,6 +119,32 @@ module tb_picture_rooms;
         if (g.py[0] < 200) $display("PASS  club room: walked up past the chairs to y=%0d", g.py[0]);
         else begin $display("FAIL  club room: stuck by the chairs at y=%0d", g.py[0]); fails = fails + 1; end
 
+        // the office chair on its own in the bottom-right corner blocks
+        @(negedge clk); g.px[0] = 430; g.py[0] = 372; cmd = 7'b0001000;
+        for (f = 0; f < 50; f = f + 1) begin g.pinv[0] = 63; frame; end
+        cmd = 0;
+        if (g.px[0] + 27 < 488) $display("PASS  club room: the lone office chair blocks (stopped at x=%0d)", g.px[0]);
+        else begin $display("FAIL  club room: walked through the office chair: x=%0d", g.px[0]); fails = fails + 1; end
+
+        // the back door: wall while locked, an exit once the room is cleared
+        @(negedge clk); g.door_state = 8'b00_01_00_01; g.room_clear = 0;      // N and S locked
+        g.spawn_left = 0; g.waves_left = 0;
+        g.ealive[7] = 1; g.espawn[7] = 0; g.ehp[7] = 30; g.etype[7] = 0;     // one enemy left: not cleared
+        g.px[0] = 367; g.py[0] = 178; cmd = 7'b0000001;
+        for (f = 0; f < 30; f = f + 1) begin g.pinv[0] = 63; g.ex[7] = 560; g.ey[7] = 410; frame; end
+        cmd = 0;
+        if (g.py[0] >= 160 && g.py[0] < 178) $display("PASS  club room: locked back door is a wall (stopped at y=%0d)", g.py[0]);
+        else begin $display("FAIL  club room: walked into the locked back door: y=%0d", g.py[0]); fails = fails + 1; end
+        @(negedge clk); g.ealive[7] = 0;
+        g.door_state = 8'b00_10_00_10; g.room_clear = 1; g.door_dest = 8'b00_00_00_01;   // open; treasure behind N
+        x0 = g.room_idx;
+        cmd = 7'b0000001;
+        for (f = 0; f < 40 && g.room_idx == x0; f = f + 1) begin g.pinv[0] = 63; frame; end
+        cmd = 0;
+        if (g.room_idx == x0 + 1 && g.room_type == 1) $display("PASS  club room: the open back door leads on (to a treasure room)");
+        else begin $display("FAIL  club room: back door did not lead on (room %0d type %0d, y=%0d)", g.room_idx, g.room_type, g.py[0]); fails = fails + 1; end
+        @(negedge clk); g.room_pic_r = 3'd4; g.room_clear = 0; frame;
+
         // all the way round the big table: left, up, right along the back, down
         @(negedge clk); g.px[0] = 300; g.py[0] = 396;
         cmd = 7'b0000100; for (f = 0; f < 60; f = f + 1) begin g.pinv[0] = 63; frame; end   // to x ~200
@@ -108,6 +162,13 @@ module tb_picture_rooms;
             $display("FAIL  club room: could not walk round the table (back lane y=%0d, x=%0d, end y=%0d)", x0, x1, g.py[0]);
             fails = fails + 1;
         end
+
+        // ---- side doorways drawn into the pictures ----
+        side_door(3'd1, 2'd1, 10'd560, 10'd272, "classroom E");
+        side_door(3'd1, 2'd3, 10'd40,  10'd384, "classroom W");
+        side_door(3'd2, 2'd1, 10'd560, 10'd320, "lecture hall E");
+        side_door(3'd2, 2'd3, 10'd40,  10'd320, "lecture hall W");
+        side_door(3'd3, 2'd3, 10'd40,  10'd404, "meeting room W");
 
         if (fails == 0) $display("ALL CHECKS PASSED");
         $finish;

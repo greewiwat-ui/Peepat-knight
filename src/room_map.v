@@ -15,7 +15,12 @@
 // Picture rooms (pic = 1 classroom, 2 lecture hall, 3 meeting room, 4 club room): the room is a drawn picture
 // (see bg_rom.v). Solid areas come from rooms_layout, in 8 x 8 px cells, so the
 // two sub-tile bits sx, sy (bit 3 of the pixel position) are needed too.
-// A picture room has one doorway, S, at tiles (19,29),(20,29).
+// Picture-room doorways (wall while locked, floor once open):
+//   S  every room: tiles (19,29),(20,29), drawn as door tiles
+//   N  club room (4): its back door, x 360-407, y 120-167
+//   E  classroom (1) y 264-311, lecture hall (2) y 312-359: x 600-639
+//   W  classroom (1) y 376-415, lecture hall (2) y 312-359, meeting room (3) y 392-439: x 0-39
+// The E / W doorways are drawn into the pictures (tools/add_doors.py).
 //
 // kind: 0 floor, 1 wall, 2 crate, 3 door locked, 4 door open
 module room_map (
@@ -29,6 +34,10 @@ module room_map (
     output wire       solid
 );
     wire pic_solid;
+    // first / last 8 px row of each picture's side doorways (0 = none)
+    wire [5:0] e_lo = (pic == 3'd1) ? 6'd33 : (pic == 3'd2) ? 6'd39 : 6'd0;
+    wire [5:0] w_lo = (pic == 3'd1) ? 6'd47 : (pic == 3'd2) ? 6'd39 : (pic == 3'd3) ? 6'd49 : 6'd0;
+    wire [5:0] w_hi = (pic == 3'd1) ? 6'd51 : (pic == 3'd2) ? 6'd44 : (pic == 3'd3) ? 6'd54 : 6'd0;
     rooms_layout u_lay (.pic(pic), .cx({tx, sx}), .cy({ty, sy}), .solid(pic_solid));
 
     reg crate, keep_clear;
@@ -82,6 +91,15 @@ module room_map (
         if (pic != 3'd0) begin
             if (ty == 29 && (tx == 19 || tx == 20) && door_state[5:4] != 2'd0)
                 kind = (door_state[5:4] == 2'd2) ? 3'd4 : 3'd3;
+            else if (pic == 3'd4 && door_state[1:0] == 2'd2 &&
+                     {tx, sx} >= 7'd45 && {tx, sx} <= 7'd50 && {ty, sy} >= 6'd15 && {ty, sy} <= 6'd20)
+                kind = 3'd0;                                // the club room's back door, open
+            else if (door_state[3:2] == 2'd2 && {tx, sx} >= 7'd75 && e_lo != 6'd0 &&
+                     {ty, sy} >= e_lo && {ty, sy} <= e_lo + 6'd5)
+                kind = 3'd0;                                // east doorway, open
+            else if (door_state[7:6] == 2'd2 && {tx, sx} <= 7'd4 && w_lo != 6'd0 &&
+                     {ty, sy} >= w_lo && {ty, sy} <= w_hi)
+                kind = 3'd0;                                // west doorway, open
             else
                 kind = pic_solid ? 3'd1 : 3'd0;
         end else if (tx >= 40 || ty >= 30 || ty < 2)

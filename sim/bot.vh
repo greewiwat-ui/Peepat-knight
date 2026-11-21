@@ -7,7 +7,7 @@
 //                    level up the one in hand), use the shrine / portal,
 //                    otherwise walk out through the first open door
 //  - stuck on a crate: side-step for a moment
-integer bot_tx, bot_ty, bot_stuck = 0, bot_last_x = 0, bot_last_y = 0, bot_t = 0, bot_i, bot_s;
+integer bot_dx, bot_dy, bot_tx, bot_ty, bot_stuck = 0, bot_last_x = 0, bot_last_y = 0, bot_t = 0, bot_i, bot_s;
 integer bot_px, bot_py;
 reg     bot_have;
 
@@ -53,7 +53,23 @@ task bot_step;
                 bot_s = -1;
                 for (bot_i = 3; bot_i >= 0; bot_i = bot_i - 1)
                     if (dut.u_game.door_state[2*bot_i +: 2] == 2) bot_s = bot_i;
-                if (bot_s == 0 || bot_s == 2) begin
+                // picture rooms: prefer the front door
+                if (dut.u_game.room_pic != 0 && dut.u_game.door_state[5:4] == 2) bot_s = 2;
+                if (dut.u_game.room_pic != 0 && bot_s != 2 && bot_s >= 0) begin
+                    // side doorways / back door of a picture room: line up with it, then walk out
+                    bot_dy = (bot_s == 0) ? 178 :
+                             (dut.u_game.room_pic == 1) ? ((bot_s == 1) ? 280 : 388) :
+                             (dut.u_game.room_pic == 2) ? 328 : 408;
+                    bot_dx = (bot_s == 0) ? 367 : (bot_s == 1) ? 560 : 40;
+                    if (bot_s == 0) begin
+                        if (bot_px < bot_dx - 3 || bot_px > bot_dx + 3) begin bot_tx = bot_dx; bot_ty = 400; end
+                        else begin bot_tx = bot_dx; bot_ty = 0; end
+                    end else if (bot_py < bot_dy - 3 || bot_py > bot_dy + 3) begin
+                        bot_tx = bot_dx; bot_ty = bot_dy;
+                    end else begin
+                        bot_tx = (bot_s == 1) ? 640 : 0; bot_ty = bot_dy;
+                    end
+                end else if (bot_s == 0 || bot_s == 2) begin
                     if (bot_px < 300 || bot_px > 308) begin bot_tx = 304; bot_ty = (dut.u_game.room_pic == 1) ? 272 : (dut.u_game.room_pic == 2) ? 380 :
                                                                                   (dut.u_game.room_pic == 3) ? 392 :
                                                                                   (dut.u_game.room_pic == 4) ? 404 : 224; end
