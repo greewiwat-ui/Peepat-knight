@@ -74,7 +74,7 @@ module top #(
     wire         two_p, room_clear;
     wire [3:0]   floor_n, flash_t, shake_t;
     wire [2:0]   room_idx, room_tpl;
-    wire [1:0]   room_pic;
+    wire [2:0]   room_pic;
     wire [7:0]   team_exp;
     wire [3:0]   banner_kind;
     wire [7:0]   door_state, door_dest, banner_t, frame_cnt;

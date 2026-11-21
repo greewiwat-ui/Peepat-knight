@@ -3,12 +3,13 @@
 
     python3 tools/gen_room.py
 
-Inputs : assets/room1_classroom.png, assets/room2_lecture_hall.png, assets/room3_meeting_room.png
-Outputs: src/rooms_bg.mem       every picture, 320x240 pixels, 4 bits each, one after the other
-         src/rooms_layout.v     each picture's 16-colour palette + its solid map
+Inputs : assets/room1_classroom.png, assets/room2_lecture_hall.png, assets/room3_meeting_room.png,
+         assets/room4_club_room.png
+Outputs: src/rooms_bg.mem       every picture, 320x240 pixels, 5 bits each, one after the other
+         src/rooms_layout.v     each picture's 32-colour palette + its solid map
          docs/roomN_layout.png  preview: the picture as the game shows it, solid cells tinted red
 
-Each picture is squeezed to 4:3, reduced to 320x240 and 16 colours, and shown at 2x
+Each picture is squeezed to 4:3, reduced to 320x240 and 32 colours, and shown at 2x
 (640x480). The top 32 px are covered by the HUD.
 
 Collision is a grid of 8x8-pixel cells (80 x 60). A knight's hitbox is the area
@@ -24,10 +25,13 @@ Every picture room has one doorway at the bottom centre, (x 304-335, y 464-479).
 """
 import os
 from PIL import Image
+import numpy as np
+import cv2
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 W, H = 80, 60                    # collision cells of 8 px
+NCOL = 32                        # colours per picture (5 bits per pixel)
 
 
 # --------------------------------------------------------------------------
@@ -139,10 +143,52 @@ def room3_layout():
     return [[solid_at(cx * 8 + 4, cy * 8 + 4) for cx in range(W)] for cy in range(H)]
 
 
+# --------------------------------------------------------------------------
+# Room 4: club room / store room. A long table with chairs in the middle,
+# stacked boxes, a cabinet and a Christmas tree on the left, boxes and a
+# whiteboard on the right, a sofa bottom-left. Screen pixels (640 x 480).
+# Free floor: a loop all round the table (over the chairs, and the floor
+# behind it), in front of the boxes on both sides, and the corner on the right.
+# The picture was edited for this (tools/edit_room4.py): the table group is
+# squashed a little and moved forward, and the strip behind it is floor.
+# --------------------------------------------------------------------------
+def room4_layout():
+    # Only the big pieces are solid, and only their back part, so heroes can
+    # walk over the chairs and stand in front of the boxes, sofa and table.
+    def solid_at(x, y):
+        if y < 168:                                   # back wall, back door, shelves
+            return True
+        if x < 18 or x > 628:
+            return True
+        if y >= 442 and not (272 <= x <= 367):        # front wall, doorway
+            return True
+        if x < 166 and y < 236:                       # stacked boxes on the left (back part)
+            return True
+        if 146 <= x <= 360 and y < 176:               # cabinet, Christmas tree, bags
+            return True
+        if 418 <= x <= 468 and y < 176:               # small cabinet on the right
+            return True
+        if x >= 458 and y < 262:                      # boxes on the right (back part)
+            return True
+        if x > 566 and y <= 380:                      # whiteboard and the wall behind it
+            return True
+        if x > 600 and 362 <= y <= 437:               # bin
+            return True
+        if x < 100 and y >= 318:                      # sofa (seat and arms)
+            return True
+        # the big table (moved forward in the picture so there is floor behind it);
+        # the chairs are free, so heroes can walk all the way round the table
+        if 246 <= x <= 422 and 216 <= y < 386:
+            return True
+        return False
+    return [[solid_at(cx * 8 + 4, cy * 8 + 4) for cx in range(W)] for cy in range(H)]
+
+
 ROOMS = [
     ("room1_classroom.png",    room1_layout),
     ("room2_lecture_hall.png", room2_layout),
     ("room3_meeting_room.png", room3_layout),
+    ("room4_club_room.png",    room4_layout),
 ]
 
 
@@ -159,10 +205,14 @@ def main():
     for n, (fname, make_layout) in enumerate(ROOMS, 1):
         src = Image.open(os.path.join(ROOT, "assets", fname)).convert("RGB")
         small = src.resize((320, 240), Image.LANCZOS)
-        q = small.quantize(colors=16, method=Image.MEDIANCUT, dither=Image.NONE)
-        pal = (q.getpalette() + [0] * 48)[:48]
-        pal12 = [((pal[3*i] + 8) // 17, (pal[3*i+1] + 8) // 17, (pal[3*i+2] + 8) // 17) for i in range(16)]
-        idx = list(q.tobytes())
+        # 32 colours per picture, chosen by k-means in Lab colour space
+        lab = cv2.cvtColor(np.array(small), cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(np.float32)
+        cv2.setRNGSeed(1)
+        crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 50, 0.3)
+        _, lbl, cen = cv2.kmeans(lab, NCOL, None, crit, 4, cv2.KMEANS_PP_CENTERS)
+        rgb = cv2.cvtColor(cen.reshape(1, -1, 3).astype(np.uint8), cv2.COLOR_LAB2RGB).reshape(-1, 3)
+        pal12 = [((int(r) + 8) // 17, (int(g) + 8) // 17, (int(b) + 8) // 17) for r, g, b in rgb]
+        idx = [int(v) for v in lbl.flatten()]
         lay = door_free(make_layout())
         all_idx += idx; pals.append(pal12); lays.append(lay)
 
@@ -179,27 +229,27 @@ def main():
         prev.save(os.path.join(ROOT, "docs", f"room{n}_layout.png"))
 
     with open(os.path.join(ROOT, "src", "rooms_bg.mem"), "w") as f:
-        f.write("// AUTO-GENERATED by tools/gen_room.py: %d pictures of 320x240 palette indices\n" % len(ROOMS))
-        f.write("".join(f"{v:X}\n" for v in all_idx))
+        f.write("// AUTO-GENERATED by tools/gen_room.py: %d pictures of 320x240 palette indices (5 bits)\n" % len(ROOMS))
+        f.write("".join(f"{v:02X}\n" for v in all_idx))
 
     o = ["// AUTO-GENERATED by tools/gen_room.py -- do not edit by hand.",
-         "// Picture rooms: pic 1 = classroom, 2 = lecture hall, 3 = meeting room.",
+         "// Picture rooms: pic 1 = classroom, 2 = lecture hall, 3 = meeting room, 4 = club room.",
          "",
-         "// the 16 colours of each picture",
+         "// the 32 colours of each picture",
          "module rooms_palette (",
-         "    input  wire [1:0]  pic,",
-         "    input  wire [3:0]  idx,",
+         "    input  wire [2:0]  pic,",
+         "    input  wire [4:0]  idx,",
          "    output reg  [11:0] rgb",
          ");",
          "    always @* begin",
          "        case ({pic, idx})"]
     for n, pal12 in enumerate(pals, 1):
         for i, (r, g, b) in enumerate(pal12):
-            o.append(f"            6'h{(n << 4) | i:02X}: rgb = 12'h{r:X}{g:X}{b:X};")
+            o.append(f"            8'h{(n << 5) | i:02X}: rgb = 12'h{r:X}{g:X}{b:X};")
     o += ["            default: rgb = 12'h000;", "        endcase", "    end", "endmodule", "",
           "// solid = 1 where a knight, enemy or bullet cannot go. Cells are 8 x 8 px (80 x 60).",
           "module rooms_layout (",
-          "    input  wire [1:0] pic,",
+          "    input  wire [2:0] pic,",
           "    input  wire [6:0] cx,      // 0..79",
           "    input  wire [5:0] cy,      // 0..59",
           "    output wire       solid",
@@ -211,7 +261,7 @@ def main():
         for y, r in enumerate(lay):
             v = sum(1 << x for x, b in enumerate(r) if b)
             txt = "".join("#" if b else "." for b in r)
-            o.append(f"            8'h{(n << 6) | y:02X}: row = 80'h{v:020X};   // {txt}")
+            o.append(f"            9'h{(n << 6) | y:03X}: row = 80'h{v:020X};   // {txt}")
     o += ["            default: row = {80{1'b1}};",
           "        endcase", "    end",
           "    assign solid = (cx >= 7'd80) ? 1'b1 : row[cx];",

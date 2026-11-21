@@ -45,7 +45,7 @@ module game_core (
     output reg  [2:0]  room_idx,      // 1..5 (5 = boss)
     output reg  [1:0]  room_type,     // 0 battle, 1 treasure, 2 shrine, 3 boss
     output reg  [2:0]  room_tpl,
-    output wire [1:0]  room_pic,      // picture: 1 classroom, 2 lecture hall, 3 meeting room
+    output wire [2:0]  room_pic,      // picture: 1 classroom, 2 lecture hall, 3 meeting room, 4 club room
     output reg  [7:0]  door_state,    // 2 bits per side N,E,S,W: 0 sealed 1 locked 2 open
     output reg  [7:0]  door_dest,     // 2 bits per side: room type behind the door
     output reg         room_clear,
@@ -361,10 +361,11 @@ module game_core (
     endfunction
 
     // Every room is one of the department's rooms, drawn as a picture
-    // (1 classroom, 2 lecture hall, 3 meeting room). Each new room - the boss
+    // (1 classroom, 2 lecture hall, 3 meeting room, 4 club room). Each new room - the boss
     // room too - is picked at random, never the same as the room just left.
     // A floor is 3 rooms and then the boss.
-    reg  [1:0] room_pic_r, pic_n;
+    reg  [2:0] room_pic_r, pic_n;
+    localparam [2:0] NPIC = 3'd4;    // number of room pictures
     assign room_pic = room_pic_r;
 
     // =====================================================================
@@ -399,7 +400,7 @@ module game_core (
     // positions that wrapped below 0 or are past the screen edge are blocked too
     wire offscreen = (hx2 >= 10'd640) || (hy2 >= 10'd480) || (hx0 > hx2) || (hy0 > hy2);
     // the boss flies over the furniture of a picture room; it only has to stay in the room
-    wire boss_fly  = (csz == 2'd2) && (room_pic != 2'd0);
+    wire boss_fly  = (csz == 2'd2) && (room_pic != 3'd0);
     wire blocked   = boss_fly ? (cx < 10'd24 || cx > 10'd552 || cy < 10'd104 || cy > 10'd372)
                               : ((|sol) | offscreen);
 
@@ -639,18 +640,19 @@ module game_core (
             ex_mask = {rnd[3], rnd[2], rnd[1], rnd[0]} & ~(4'b0001 << es);
             if (ex_mask == 4'b0000) ex_mask = 4'b0001 << exit_side;
             // pick the next room at random, not the one we are in
-            pic_n = (rnd[7:6] == 2'd3) ? room_pic_r + 2'd1 : rnd[7:6] + 2'd1;
-            if (pic_n == 2'd0) pic_n = 2'd1;
-            if (pic_n == room_pic_r) pic_n = (room_pic_r == 2'd3) ? 2'd1 : room_pic_r + 2'd1;
+            pic_n = {1'b0, rnd[7:6]} + 3'd1;                    // 1..4
+            if (pic_n == room_pic_r) pic_n = (room_pic_r == NPIC) ? 3'd1 : room_pic_r + 3'd1;
             room_pic_r <= pic_n;
             begin
                 // start in a free spot of that room; its only door is at the bottom
-                if (pic_n == 2'd1) begin          // classroom: between the two rows of tables
+                if (pic_n == 3'd1) begin          // classroom: between the two rows of tables
                     px[0] <= 10'd288; py[0] <= 10'd264; px[1] <= 10'd336; py[1] <= 10'd264;
-                end else if (pic_n == 2'd2) begin // lecture hall: centre aisle, behind the benches
+                end else if (pic_n == 3'd2) begin // lecture hall: centre aisle, behind the benches
                     px[0] <= 10'd288; py[0] <= 10'd376; px[1] <= 10'd328; py[1] <= 10'd376;
-                end else begin                  // meeting room: in front of the tables
+                end else if (pic_n == 3'd3) begin // meeting room: in front of the tables
                     px[0] <= 10'd288; py[0] <= 10'd384; px[1] <= 10'd328; py[1] <= 10'd384;
+                end else begin                  // club room: in front of the big table
+                    px[0] <= 10'd288; py[0] <= 10'd400; px[1] <= 10'd328; py[1] <= 10'd400;
                 end
                 ex_mask = 4'b0100;
             end
@@ -752,7 +754,7 @@ module game_core (
             two_p <= 0; floor_n <= 4'd1; room_idx <= 3'd1; room_type <= RT_BATTLE; room_tpl <= 0;
             door_state <= 0; door_dest <= 0; room_clear <= 0;
             banner_t <= 0; banner_kind <= 0; banner_arg <= 0; flash_t <= 0; shake_t <= 0;
-            score <= 0; hiscore <= 0; frame_cnt <= 0; pend <= 0; start_prev <= 1'b1; exp_pts <= 0; room_pic_r <= 2'd1;
+            score <= 0; hiscore <= 0; frame_cnt <= 0; pend <= 0; start_prev <= 1'b1; exp_pts <= 0; room_pic_r <= 3'd1;
             waves_left <= 0; spawn_left <= 0; spawn_tries <= 0; spawn_wait <= 0;
             pend_chest <= 0; pend_portal <= 0; pend_shrine <= 0; next_floor_req <= 0;
             cx <= 0; cy <= 0; csz <= 0; tvy <= 0; nbx <= 0; nby <= 0;
@@ -1413,18 +1415,24 @@ module game_core (
                         // place waiting room objects (one per clock)
                         if (pend_shrine && has_i) begin
                             pend_shrine <= 1'b0;
-                            ix[free_i] <= 10'd304; iy[free_i] <= 10'd224; itype[free_i] <= IT_SHRINE;
+                            // club room: the big table is in the middle, use the free corner by the sofa
+                            ix[free_i] <= (room_pic == 3'd4) ? 10'd150 : 10'd304;
+                            iy[free_i] <= (room_pic == 3'd4) ? 10'd396 : 10'd224; itype[free_i] <= IT_SHRINE;
                             idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
                         end else if (pend_chest && has_i) begin
                             pend_chest <= 1'b0;
-                            ix[free_i] <= 10'd304; iy[free_i] <= (room_type == RT_BOSS || room_pic != 2'd0) ? 10'd280 : 10'd224;
+                            // club room: the free corner on the right
+                            ix[free_i] <= (room_pic == 3'd4) ? 10'd488 : 10'd304;
+                            iy[free_i] <= (room_pic == 3'd4) ? 10'd300 : 10'd280;
                             itype[free_i] <= IT_CHEST; idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
-                            push_burst(10'd320, (room_type == RT_BOSS || room_pic != 2'd0) ? 10'd296 : 10'd240, 2'd3, 4'd1, 4'd6);
+                            push_burst((room_pic == 3'd4) ? 10'd504 : 10'd320, (room_pic == 3'd4) ? 10'd316 : 10'd296, 2'd3, 4'd1, 4'd6);
                         end else if (pend_portal && has_i) begin
                             pend_portal <= 1'b0;
-                            // in open floor of each room: classroom middle, lecture hall aisle, meeting room top strip
+                            // in open floor of each room: classroom middle, lecture hall aisle, meeting room top strip,
+                            // club room in front of the table
                             ix[free_i] <= 10'd304;
-                            iy[free_i] <= (room_pic == 2'd1) ? 10'd240 : (room_pic == 2'd3) ? 10'd120 : 10'd150;
+                            iy[free_i] <= (room_pic == 3'd1) ? 10'd240 : (room_pic == 3'd3) ? 10'd120 :
+                                          (room_pic == 3'd4) ? 10'd400 : 10'd150;
                             itype[free_i] <= IT_PORTAL;
                             idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
                         end else

@@ -222,6 +222,29 @@ module tb_top;
             capture(frame + 1);
             wait_frames(3);
             btnl = 0;
+        end else if ($test$plusargs("club")) begin
+            // screenshot: a fight in the club room
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(2);
+            @(negedge clk);
+            dut.u_game.room_pic_r = 3'd4;
+            dut.u_game.px[0] = 10'd288; dut.u_game.py[0] = 10'd400;
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 4'd5; dut.u_game.spawn_tries = 0;
+            t = 0;
+            while (t < 140) begin
+                @(negedge clk); dut.u_game.php[0] = 3'd6;
+                bot_step; wait_frames(1); t = t + 1;
+                if (t == 130) capture(frame + 1);
+            end
+            check(st == 1, "fighting in the club room");
+            // and standing on the floor behind the big table
+            @(negedge clk); dut.u_game.px[0] = 10'd330; dut.u_game.py[0] = 10'd176;
+            btnr = 0; btnl = 0; btnu = 0; btnd = 0;
+            wait_frames(3);
+            capture(frame + 1);
+            wait_frames(3);
         end else if ($test$plusargs("gameover")) begin
             sw[1] = 0;
             #400 rst_n = 1;
