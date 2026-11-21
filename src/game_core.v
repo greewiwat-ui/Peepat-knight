@@ -77,7 +77,7 @@ module game_core (
     // ---- enemies ----
     output wire [79:0] e_x_flat, e_y_flat,
     output wire [7:0]  e_alive_flat,
-    output wire [15:0] e_type_flat,
+    output wire [23:0] e_type_flat,     // 3 bits per enemy
     output wire [7:0]  e_flash_flat,
     output wire [7:0]  e_summon_flat,  // still appearing from the summoning circle
     output wire [7:0]  e_left_flat,
@@ -149,15 +149,19 @@ module game_core (
     reg [5:0] ptr [0:1];        // transformation animation frames left (invincible)
     // enemies
     reg [9:0] ex [0:NE-1];  reg [9:0] ey [0:NE-1];
-    reg [1:0] etype [0:NE-1];   // 0 slime, 1 eye, 2 brute, 3 bat
+    // enemies are circuit components:
+    //   0 resistor  (hops at you)            1 op-amp  (keeps away, shoots)
+    //   2 capacitor (slow, tough, discharges a ring)   3 LED (flits about)
+    //   4 Nexys A7 board (slow, tough, fires a 3-way spread)
+    reg [2:0] etype [0:NE-1];
     reg [4:0] ehp [0:NE-1];
     reg       ealive [0:NE-1];
     reg [4:0] espawn [0:NE-1];  // summoning frames left
-    reg [6:0] ecd [0:NE-1];     // attack / bat-turn cooldown
+    reg [6:0] ecd [0:NE-1];     // attack / LED-turn cooldown
     reg [2:0] eflash [0:NE-1];
     reg [7:0] edet [0:NE-1];    // wall-following frames left
     reg [1:0] edir [0:NE-1];    // wall-following direction 0 up 1 down 2 left 3 right
-    reg [3:0] ed16 [0:NE-1];    // bat flying direction
+    reg [3:0] ed16 [0:NE-1];    // LED flying direction
     reg [5:0] eblk [0:NE-1];    // frames in a row pushing into a wall
     reg       eleft [0:NE-1];
     reg       xblk, xmoved;
@@ -537,7 +541,7 @@ module game_core (
     reg  signed [4:0] vx, vy;
     reg  [2:0] sp;
     reg  [5:0] sx, sy;
-    reg  [1:0] ntype;
+    reg  [2:0] ntype;
     reg  [4:0] kdmg;                    // damage being dealt
     reg  [2:0] nw; reg [1:0] nl;        // weapon item contents
     reg  [2:0] m3;
@@ -580,10 +584,10 @@ module game_core (
             eflash[e] <= 3'd4;
             if (ehp[e] <= d) begin
                 ealive[e] <= 1'b0;
-                add_pts = add_pts + ((etype[e] == 2'd2) ? 6'd3 : 6'd1);
+                add_pts = add_pts + ((etype[e] == 3'd4) ? 6'd5 : (etype[e] == 3'd2) ? 6'd3 : 6'd1);
                 push_burst(ex[e] + 10'd16, ey[e] + 10'd16, 2'd0,
-                           (etype[e] == 2'd0) ? 4'd4 : (etype[e] == 2'd1) ? 4'd6 :
-                           (etype[e] == 2'd2) ? 4'd3 : 4'd6, 4'd8);
+                           (etype[e] == 3'd0) ? 4'd4 : (etype[e] == 3'd1) ? 4'd6 :
+                           (etype[e] == 3'd2) ? 4'd3 : 4'd6, (etype[e] == 3'd4) ? 4'd12 : 4'd8);
                 ev_kill <= 1'b1;
                 // drops: energy orb 3/4 of the time, sometimes a heart
                 if (has_i && rnd[6:5] != 2'd0) begin
@@ -840,13 +844,18 @@ module game_core (
                     end else begin
                         if (!blocked) begin
                             m3 = rnd[13:11];
-                            if (floor_n == 4'd1 && room_idx <= 3'd2) ntype = (m3 >= 3'd5) ? 2'd3 : 2'd0;
-                            else if (floor_n == 4'd1) ntype = (m3 <= 3'd3) ? 2'd0 : (m3 <= 3'd5) ? 2'd3 : 2'd1;
-                            else if (floor_n == 4'd2) ntype = (m3 <= 3'd2) ? 2'd0 : (m3 <= 3'd4) ? 2'd1 : (m3 == 3'd5) ? 2'd3 : 2'd2;
-                            else                      ntype = m3[2:1];
+                            // which components appear: resistors and LEDs first, then op-amps,
+                            // capacitors and the odd Nexys A7 board as the floors go on
+                            if (floor_n == 4'd1 && room_idx <= 3'd2) ntype = (m3 >= 3'd5) ? 3'd3 : 3'd0;
+                            else if (floor_n == 4'd1) ntype = (m3 <= 3'd2) ? 3'd0 : (m3 <= 3'd4) ? 3'd3 :
+                                                              (m3 <= 3'd6 || room_idx < 3'd4) ? 3'd1 : 3'd4;
+                            else if (floor_n == 4'd2) ntype = (m3 <= 3'd1) ? 3'd0 : (m3 <= 3'd3) ? 3'd1 :
+                                                              (m3 == 3'd4) ? 3'd3 : (m3 <= 3'd6) ? 3'd2 : 3'd4;
+                            else                      ntype = (m3 == 3'd7) ? 3'd4 : {1'b0, m3[2:1]};
                             ex[idx[2:0]] <= cx; ey[idx[2:0]] <= cy;
                             etype[idx[2:0]] <= ntype;
-                            ehp[idx[2:0]] <= ((ntype == 2'd0) ? 5'd4 : (ntype == 2'd1) ? 5'd5 : (ntype == 2'd2) ? 5'd14 : 5'd3)
+                            ehp[idx[2:0]] <= ((ntype == 3'd0) ? 5'd4 : (ntype == 3'd1) ? 5'd5 : (ntype == 3'd2) ? 5'd14 :
+                                              (ntype == 3'd4) ? 5'd12 : 5'd3)
                                              + {floor_n[2:0] - 3'd1, 1'b0};
                             espawn[idx[2:0]] <= 5'd30;
                             ecd[idx[2:0]] <= 7'd60 + {2'b0, rnd[4:0]};
@@ -1034,20 +1043,21 @@ module game_core (
                     3'd0: begin
                         if (eflash[idx[2:0]] != 0) eflash[idx[2:0]] <= eflash[idx[2:0]] - 1'b1;
                         case (etype[idx[2:0]])
-                            2'd0:    sp = (floor_n >= 4'd2 && frame_cnt[0]) ? 3'd2 : 3'd1;   // slime
-                            2'd1:    sp = (frame_cnt[1:0] == 2'd0) ? 3'd1 : 3'd0;            // eye
-                            2'd2:    sp = frame_cnt[0] ? 3'd1 : 3'd0;                        // brute
-                            default: sp = 3'd2;                                              // bat
+                            3'd0:    sp = (floor_n >= 4'd2 && frame_cnt[0]) ? 3'd2 : 3'd1;   // resistor
+                            3'd1:    sp = (frame_cnt[1:0] == 2'd0) ? 3'd1 : 3'd0;            // op-amp
+                            3'd2:    sp = frame_cnt[0] ? 3'd1 : 3'd0;                        // capacitor
+                            3'd4:    sp = (frame_cnt[1:0] == 2'd0) ? 3'd1 : 3'd0;            // Nexys A7
+                            default: sp = 3'd2;                                              // LED
                         endcase
                         // chase the target knight
                         vx = (tdx >  11'sd1) ?  $signed({2'b0, sp}) : (tdx < -11'sd1) ? -$signed({2'b0, sp}) : 5'sd0;
                         vy = (tdy >  11'sd1) ?  $signed({2'b0, sp}) : (tdy < -11'sd1) ? -$signed({2'b0, sp}) : 5'sd0;
-                        if (etype[idx[2:0]] == 2'd1 &&
+                        if (etype[idx[2:0]] == 3'd1 &&
                             absdiff({1'b0, ex[idx[2:0]]}, {1'b0, px[tgt]}) + absdiff({1'b0, ey[idx[2:0]]}, {1'b0, py[tgt]}) < 11'd150) begin
-                            vx = -vx; vy = -vy;                    // eyes keep their distance
+                            vx = -vx; vy = -vy;                    // op-amps keep their distance
                         end
-                        if (etype[idx[2:0]] == 2'd3) begin
-                            // bats flutter: fly in a direction, turn every ~1/3 s
+                        if (etype[idx[2:0]] == 3'd3) begin
+                            // LEDs flit about: fly in a direction, turn every ~1/3 s
                             if (ecd[idx[2:0]] == 0) begin
                                 ed16[idx[2:0]] <= aim16(tdx, tdy) + {{2{rnd[1]}}, rnd[1:0]} + {3'b0, rnd[2]};
                                 ecd[idx[2:0]] <= 7'd18 + {3'b0, rnd[6:3]};
@@ -1079,10 +1089,10 @@ module game_core (
                     end
                     3'd2: begin
                         if (!blocked) ey[idx[2:0]] <= cy;
-                        // bats bounce off walls
-                        if (etype[idx[2:0]] == 2'd3 && (xblk || blocked)) ecd[idx[2:0]] <= 0;
-                        // stuck behind crates? follow the wall (slimes, brutes, eyes)
-                        if (etype[idx[2:0]] != 2'd3) begin
+                        // LEDs bounce off walls
+                        if (etype[idx[2:0]] == 3'd3 && (xblk || blocked)) ecd[idx[2:0]] <= 0;
+                        // stuck behind crates? follow the wall (everything except LEDs)
+                        if (etype[idx[2:0]] != 3'd3) begin
                             if (xblk || (blocked && cy != ey[idx[2:0]]))
                                 eblk[idx[2:0]] <= (eblk[idx[2:0]] == 6'd63) ? 6'd63 : eblk[idx[2:0]] + 1'b1;
                             else
@@ -1104,13 +1114,13 @@ module game_core (
                                 edet[idx[2:0]] <= 8'd220;                  // with a fresh time budget
                             end
                         end
-                        // touching a knight hurts (brutes hit harder)
-                        if (touch0) hurt0 = (etype[idx[2:0]] == 2'd2) ? 2'd2 : 2'd1;
-                        if (touch1) hurt1 = (etype[idx[2:0]] == 2'd2) ? 2'd2 : 2'd1;
+                        // touching a knight hurts (capacitors and boards hit harder)
+                        if (touch0) hurt0 = (etype[idx[2:0]] == 3'd2 || etype[idx[2:0]] == 3'd4) ? 2'd2 : 2'd1;
+                        if (touch1) hurt1 = (etype[idx[2:0]] == 3'd2 || etype[idx[2:0]] == 3'd4) ? 2'd2 : 2'd1;
                         // ranged attacks
                         sh_en <= 1'b1; sh_big <= 1'b0;
                         sh_x  <= ex[idx[2:0]] + 10'd12; sh_y <= ey[idx[2:0]] + 10'd12;
-                        if (etype[idx[2:0]] == 2'd1) begin                 // eye: aimed shot (3-way later)
+                        if (etype[idx[2:0]] == 3'd1) begin                 // op-amp: aimed shot (3-way later)
                             if (ecd[idx[2:0]] == 0) begin
                                 sh_n    <= (floor_n >= 4'd2) ? 5'd3 : 5'd1;
                                 sh_dir  <= aim16(tdx, tdy) - ((floor_n >= 4'd2) ? 4'd1 : 4'd0);
@@ -1121,7 +1131,18 @@ module game_core (
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
                                 next_obj(NE - 1, PH_BOSS);
                             end
-                        end else if (etype[idx[2:0]] == 2'd2 && floor_n >= 4'd2) begin   // brute: ring of 8
+                        end else if (etype[idx[2:0]] == 3'd4) begin        // Nexys A7: 3-way spread, always
+                            if (ecd[idx[2:0]] == 0) begin
+                                sh_n    <= 5'd3;
+                                sh_dir  <= aim16(tdx, tdy) - 4'd1;
+                                sh_step <= 4'd1; sh_spd <= 2'd1;
+                                ecd[idx[2:0]] <= 7'd100 + {2'b0, rnd[4:0]};
+                                sub <= 3'd3;
+                            end else begin
+                                ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
+                                next_obj(NE - 1, PH_BOSS);
+                            end
+                        end else if (etype[idx[2:0]] == 3'd2 && floor_n >= 4'd2) begin   // capacitor: discharges a ring of 8
                             if (ecd[idx[2:0]] == 0) begin
                                 sh_n <= 5'd8; sh_dir <= frame_cnt[3:0]; sh_step <= 4'd2; sh_spd <= 2'd0;
                                 ecd[idx[2:0]] <= 7'd120 + {2'b0, rnd[4:0]};
@@ -1471,7 +1492,7 @@ module game_core (
             assign e_x_flat[10*g +: 10] = ex[g];
             assign e_y_flat[10*g +: 10] = ey[g];
             assign e_alive_flat[g]      = ealive[g];
-            assign e_type_flat[2*g +: 2]= etype[g];
+            assign e_type_flat[3*g +: 3]= etype[g];
             assign e_flash_flat[g]      = (eflash[g] != 0);
             assign e_summon_flat[g]     = (espawn[g] != 0);
             assign e_left_flat[g]       = eleft[g];

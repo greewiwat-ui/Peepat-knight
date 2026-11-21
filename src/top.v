@@ -88,7 +88,7 @@ module top #(
     wire [3:0]   p_wlv;
     wire [79:0]  e_x, e_y;
     wire [7:0]   e_alive, e_flash, e_summon, e_left;
-    wire [15:0]  e_type;
+    wire [23:0]  e_type;
     wire [9:0]   boss_x, boss_y;
     wire         boss_alive, boss_flash;
     wire [7:0]   boss_hp, boss_maxhp;

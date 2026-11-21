@@ -166,6 +166,34 @@ module tb_top;
                      dut.u_game.pw1[0], dut.u_game.pl1[0]);
             capture(frame + 20);
             wait_frames(22);
+        end else if ($test$plusargs("zoo")) begin
+            // all five circuit-component enemies in one room: they show up, fight and can be beaten
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0;
+            wait_frames(45);                                  // enemies summoned
+            @(negedge clk);
+            // one of each type in a line across the front of the classroom
+            for (t = 0; t < 5; t = t + 1) begin
+                dut.u_game.ealive[t] = 1; dut.u_game.espawn[t] = 0;
+                dut.u_game.etype[t]  = t;
+                dut.u_game.ehp[t]    = (t == 4) ? 12 : 5;
+                dut.u_game.ex[t]     = 60 + 110 * t; dut.u_game.ey[t] = 400;
+            end
+            opened = 0;
+            for (t = 0; t < 8; t = t + 1) if (dut.u_game.ealive[t]) opened = opened + 1;
+            check(opened >= 5, "at least five enemies to show every type");
+            wait_frames(2);
+            capture(frame + 1);
+            wait_frames(3);
+            shots = 0; t = 0;
+            while (!dut.u_game.room_clear && st == 1 && t < 3000) begin
+                @(negedge clk); dut.u_game.pinv[0] = 6'd2;
+                bot_step; wait_frames(1); t = t + 1;
+                if (t == 60) capture(frame + 1);
+            end
+            check(dut.u_game.room_clear, "all five component types beaten");
+            $display("      cleared after %0d frames, score %h", t, score);
         end else if ($test$plusargs("gameover")) begin
             sw[1] = 0;
             #400 rst_n = 1;

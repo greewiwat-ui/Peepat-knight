@@ -53,7 +53,7 @@ module vga_renderer (
     input  wire [1:0]   p_tr_flat,
     input  wire [79:0]  e_x_flat, e_y_flat,
     input  wire [7:0]   e_alive_flat,
-    input  wire [15:0]  e_type_flat,
+    input  wire [23:0]  e_type_flat,     // 3 bits per enemy
     input  wire [7:0]   e_flash_flat, e_summon_flat, e_left_flat,
     input  wire [9:0]   boss_x, boss_y,
     input  wire         boss_alive,
@@ -213,7 +213,7 @@ module vga_renderer (
         end
         for (i = 0; i < 8; i = i + 1) begin
             sdx = absd(wx, e_x_flat[10*i +: 10] + 10'd16);
-            sdy = wy - (e_y_flat[10*i +: 10] + ((e_type_flat[2*i +: 2] == 2'd3) ? 10'd30 : 10'd27));
+            sdy = wy - (e_y_flat[10*i +: 10] + ((e_type_flat[3*i +: 3] == 3'd3) ? 10'd30 : 10'd27));
             if (e_alive_flat[i] && !e_summon_flat[i] && sdy < 6 && sdx < {5'b0, shw(sdy[2:0])}) shadow = 1'b1;
         end
         sdx = absd(wx, boss_x + 10'd32);
@@ -251,10 +251,11 @@ module vga_renderer (
                 dyc = wy - e_y_flat[10*k +: 10];
                 if (e_alive_flat[k] && !e_summon_flat[k] && dxc < 32 && dyc < 32) begin
                     h = 1;
-                    hid = {3'b0, e_type_flat[2*k +: 2], 1'b0} + 6'd2 +
-                          {5'b0, (e_type_flat[2*k +: 2] == 2'd3) ? frame_cnt[2] : frame_cnt[4] ^ k[0]};
+                    // resistor 2-3, op-amp 4-5, capacitor 6-7, LED 8-9 (blinks fast), Nexys A7 41-42
+                    hid = ((e_type_flat[3*k +: 3] == 3'd4) ? 6'd41 : {2'b0, e_type_flat[3*k +: 2], 1'b0} + 6'd2) +
+                          {5'b0, (e_type_flat[3*k +: 3] == 3'd3) ? frame_cnt[2] : frame_cnt[4] ^ k[0]};
                     hrow = dyc[4:1]; hcol = e_left_flat[k] ? 4'd15 - dxc[4:1] : dxc[4:1];
-                    hmain = {1'b0, e_type_flat[2*k +: 2]} + 3'd2;
+                    hmain = (e_type_flat[3*k +: 3] == 3'd4) ? 3'd5 : {1'b0, e_type_flat[3*k +: 2]} + 3'd2;
                     hfl = e_flash_flat[k];
                     hkey = {1'b0, e_y_flat[10*k +: 10]};
                 end
@@ -680,6 +681,7 @@ module vga_renderer (
                 4'd7: begin t1_id = 6'd4 + {5'd0, frame_cnt[4]};   t1_main = 3'd3; end
                 4'd8: begin t1_id = 6'd8 + {5'd0, frame_cnt[2]};   t1_main = 3'd5; end
                 4'd9: begin t1_id = 6'd6 + {5'd0, frame_cnt[4]};   t1_main = 3'd4; end
+                4'd10: begin t1_id = 6'd41 + {5'd0, frame_cnt[4]}; t1_main = 3'd5; end
                 4'd11: begin t1_id = 6'd12; t1_main = 3'd7; end
                 4'd12: begin t1_id = 6'd19; t1_main = 3'd7; end
                 4'd13: begin t1_id = 6'd15; t1_main = 3'd7; end

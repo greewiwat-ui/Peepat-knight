@@ -11,10 +11,10 @@ module palette (
             4'd1: case (main_sel)
                 3'd0: rgb = 12'h48E; // P1 knight
                 3'd1: rgb = 12'hF84; // P2 knight
-                3'd2: rgb = 12'h6D4; // slime
-                3'd3: rgb = 12'hB6E; // eye
-                3'd4: rgb = 12'hD54; // brute
-                3'd5: rgb = 12'h968; // bat
+                3'd2: rgb = 12'hDB8; // resistor
+                3'd3: rgb = 12'hEC3; // op-amp
+                3'd4: rgb = 12'h35B; // capacitor
+                3'd5: rgb = 12'hF44; // LED / PCB
                 3'd6: rgb = 12'h3BA; // boss
                 3'd7: rgb = 12'hBBC; // metal
                 default: rgb = 12'hFFF;
@@ -22,10 +22,10 @@ module palette (
             4'd2: case (main_sel)
                 3'd0: rgb = 12'h237;
                 3'd1: rgb = 12'h942;
-                3'd2: rgb = 12'h372;
-                3'd3: rgb = 12'h638;
-                3'd4: rgb = 12'h823;
-                3'd5: rgb = 12'h435;
+                3'd2: rgb = 12'h974;
+                3'd3: rgb = 12'h962;
+                3'd4: rgb = 12'h128;
+                3'd5: rgb = 12'hA12;
                 3'd6: rgb = 12'h176;
                 3'd7: rgb = 12'h778;
                 default: rgb = 12'h888;

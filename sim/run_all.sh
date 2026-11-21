@@ -26,6 +26,7 @@ verilator --binary --timing -DSIM -O3 -Wno-fatal -Wno-lint -Wno-style \
 ./obj_dir/Vtb_top +twoplayer
 ./obj_dir/Vtb_top +gameover
 ./obj_dir/Vtb_top +boss
+./obj_dir/Vtb_top +zoo
 
 echo "== frames -> PNG =="
 for f in sim/out/*.txt; do python3 sim/vga_to_png.py "$f"; done
