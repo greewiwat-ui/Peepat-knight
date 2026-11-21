@@ -19,7 +19,7 @@ The hero levels up with EXP from kills and changes outfit (`docs/levels.png`, fr
 *The gameplay video and the screenshots below were recorded before the department rooms, the
 photo hero and the circuit monsters were added; run `sim/make_video.sh` to record a new one.
 Current screenshots: `docs/levels.png`, `docs/enemies_ingame.png`, `docs/room1.png`,
-`docs/room2.png`, `docs/room3.png`.*
+`docs/room2.png`, `docs/room3.png`, `docs/room3_gap.png` (walking between the chair rows; `sim/tb_top.v +gap`).*
 
 | Title | Room 1-1 | Treasure! |
 | --- | --- | --- |
@@ -126,10 +126,10 @@ sim/run_all.sh
 | --- | --- |
 | `sim/tb_vga_sync.v` | 800 clocks per line, 525 lines, 640 visible pixels, sync pulse widths |
 | `sim/tb_top.v +zoo` | One of each enemy type (resistor, op-amp, capacitor, LED, Nexys A7) in the first room; the hero levels up to LV3 on the way; the bot beats them all |
-| `sim/tb_picture_rooms.v` | In the lecture hall a knight can walk along every gap between bench rows, and bench edges still block him |
+| `sim/tb_picture_rooms.v` | A hero can walk along every gap between bench rows in the lecture hall and between chair rows in the meeting room; the furniture still blocks him |
 | `sim/tb_ps2_keyboard.v` | Every key of both players, Down arrow (E0 72) vs Numpad 2 (72), six keys held, key repeat, bad parity, broken frame, against a keyboard model (`sim/kbd.vh`) |
 | `sim/tb_levels.v` | EXP per enemy type, LV2 at 12 and LV3 at 60 EXP for both heroes, banner, full heal, invincibility, LV3 fire rate / damage / energy cost, EXP stops at 255 |
-| `sim/tb_enemy_ai.v` | In the meeting room, a resistor behind a table island finds its way round it (wall following) |
+| `sim/tb_enemy_ai.v` | In the meeting room, a resistor behind a group of tables finds its way past them (wall following) |
 | `sim/tb_top.v` | Whole system with a bot player (`sim/bot.vh`): title → start → clear room 1 → exits open → room 2; 2-player start (`+twoplayer`); losing all HP → game over → title (`+gameover`); boss → chest & portal → floor 2 (`+boss`, uses test shortcuts). Saves frames to `sim/out/` |
 
 The full-game test is built with Verilator (`--binary --timing`); Icarus Verilog also works
@@ -212,8 +212,8 @@ room 1-1 (random department room) -> clear waves -> the door opens (icon = room 
 **Room pictures.** The classroom, lecture hall and meeting room are drawn pictures. Each is
 squeezed to 4:3, reduced to 320×240 and 16 colours. Its solid areas are set in
 `tools/gen_room.py` (a hand-drawn tile map for the classroom, shapes in screen pixels for the
-others) at 8×8 px resolution; in the lecture hall only the top edge of each bench is solid so
-heroes can walk between the rows. Run `python3 tools/gen_room.py` and check
+others) at 8×8 px resolution; in the lecture hall only the top edge of each bench, and in the
+meeting room only each table top, is solid, so heroes can walk between the rows. Run `python3 tools/gen_room.py` and check
 `docs/room*_layout.png` (solid cells are tinted red). Each picture uses about 307 kbit of the
 board's 4,860 kbit of block RAM. To add a fourth picture: add it to `ROOMS` in the script,
 widen `mem` and `base` in `bg_rom.v`, and let the random pick in `enter_room` (`game_core.v`)

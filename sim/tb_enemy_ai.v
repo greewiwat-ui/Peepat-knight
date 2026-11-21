@@ -1,10 +1,12 @@
 // tb_enemy_ai: checks that an enemy blocked by furniture finds its way around
 // it (wall-following detour) instead of getting stuck forever.
 //
-// Scene: the meeting room. A resistor starts in the open strip
-// above the left table island; the hero is in the strip below it, strafing
-// left and right. Walking straight down runs into the tables, so the
-// resistor has to follow the island's edge and come round one of its ends.
+// Scene: the meeting room. A resistor starts in the open strip above the
+// left group of tables; the hero is in the strip below it, strafing left and
+// right. Walking straight down runs into a table top, so the resistor has to
+// slide along the tables and find a way down, through the chair rows or round
+// the end of the group. (It weaves for a while; at 1 px per frame on floor 1
+// that takes about 10 s.)
 //
 // Run: iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp sim/tb_ai.vvp
 `timescale 1ns/1ps
@@ -34,7 +36,7 @@ module tb_enemy_ai;
         g.espawn[0] = 0; g.ehp[0] = 20;
         g.px[0] = 200; g.py[0] = 384;
 
-        for (f = 0; f < 500 && escaped_at < 0; f = f + 1) begin
+        for (f = 0; f < 1500 && escaped_at < 0; f = f + 1) begin
             g.pinv[0] = 63;                                // keep the player alive
             // the player strafes left and right below the island, so the enemy
             // keeps sliding along the tables -- it must still find the way round
@@ -42,7 +44,7 @@ module tb_enemy_ai;
             frame;
             if (g.ey[0] > 352) escaped_at = f;             // got round the island
         end
-        if (escaped_at >= 0) $display("PASS  resistor got around the table island after %0d frames", escaped_at);
+        if (escaped_at >= 0) $display("PASS  resistor got past the tables after %0d frames", escaped_at);
         else                 $display("FAIL  resistor is still stuck behind the tables (at %0d,%0d)", g.ex[0], g.ey[0]);
         if (escaped_at >= 0) $display("ALL CHECKS PASSED");
         $finish;

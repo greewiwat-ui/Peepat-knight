@@ -206,6 +206,22 @@ module tb_top;
             check(dut.u_game.pform[0] == 2, "the hero reached LV3 (graduation gown)");
             check(dut.u_game.room_clear, "all five component types beaten");
             $display("      cleared after %0d frames, score %h", t, score);
+        end else if ($test$plusargs("gap")) begin
+            // screenshot: the hero walking between the chair rows of the meeting room
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(5);
+            @(negedge clk);
+            dut.u_game.room_pic_r = 2'd3;
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
+            dut.u_game.px[0] = 10'd330; dut.u_game.py[0] = 10'd212;
+            btnl = 1;
+            for (t = 0; t < 70; t = t + 1) begin @(negedge clk); dut.u_game.php[0] = 3'd6; wait_frames(1); end
+            check(dut.u_game.px[0] < 10'd270, "the hero walks into the chair row");
+            capture(frame + 1);
+            wait_frames(3);
+            btnl = 0;
         end else if ($test$plusargs("gameover")) begin
             sw[1] = 0;
             #400 rst_n = 1;

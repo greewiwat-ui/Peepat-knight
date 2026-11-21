@@ -106,10 +106,10 @@ def room2_layout():
 
 
 # --------------------------------------------------------------------------
-# Room 3 (floor 1, room 3): meeting room with two islands of long tables.
-# The rows of an island are too close to walk between, so each island is one
-# solid block (its last row of chairs is left free so knights can stand in
-# front of it). Screen pixels (640 x 480).
+# Room 3: meeting room with two groups of three long tables. Only the table
+# tops are solid: the chairs between two tables are left free, so there is a
+# 40 px gap between the rows to walk through (a knight needs 24 px). The
+# knight is drawn over the chairs while he walks there. Screen pixels (640 x 480).
 # --------------------------------------------------------------------------
 def room3_layout():
     def solid_at(x, y):
@@ -131,11 +131,10 @@ def room3_layout():
             return True
         if x > 584 and 140 <= y <= 424:
             return True
-        # table islands (three rows each), top edge to the last table top
-        if 126 <= x <= 304 and 168 <= y <= 352:
-            return True
-        if 374 <= x <= 556 and 168 <= y <= 352:
-            return True
+        # the three table tops of each group; the chair rows between them are free
+        for top in (176, 248, 320):
+            if top <= y < top + 32 and (126 <= x <= 304 or 374 <= x <= 556):
+                return True
         return False
     return [[solid_at(cx * 8 + 4, cy * 8 + 4) for cx in range(W)] for cy in range(H)]
 
