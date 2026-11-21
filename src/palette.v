@@ -9,8 +9,8 @@ module palette (
     always @* begin
         case (idx)
             4'd1: case (main_sel)
-                3'd0: rgb = 12'h48E; // P1 knight
-                3'd1: rgb = 12'hF84; // P2 knight
+                3'd0: rgb = 12'h236; // student tie
+                3'd1: rgb = 12'h69B; // shop shirt
                 3'd2: rgb = 12'hDB8; // resistor
                 3'd3: rgb = 12'hEC3; // op-amp
                 3'd4: rgb = 12'h35B; // capacitor
@@ -20,8 +20,8 @@ module palette (
                 default: rgb = 12'hFFF;
             endcase
             4'd2: case (main_sel)
-                3'd0: rgb = 12'h237;
-                3'd1: rgb = 12'h942;
+                3'd0: rgb = 12'h124;
+                3'd1: rgb = 12'h357;
                 3'd2: rgb = 12'h974;
                 3'd3: rgb = 12'h962;
                 3'd4: rgb = 12'h128;
@@ -38,8 +38,8 @@ module palette (
             4'd8: rgb = 12'hE33;
             4'd9: rgb = 12'hF92;
             4'd10: rgb = 12'hFE5;
-            4'd11: rgb = 12'hA63;
-            4'd12: rgb = 12'h632;
+            4'd11: rgb = 12'h853;
+            4'd12: rgb = 12'h321;
             4'd13: rgb = 12'h5D5;
             4'd14: rgb = 12'h5DF;
             4'd15: rgb = 12'hB5F;

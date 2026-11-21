@@ -7,7 +7,7 @@
 // healed when low so the bot does not die before the boss. Every 2nd frame is written as a PPM image
 // to sim/video/ (30 fps); sim/make_video.sh turns them into MP4 and GIF.
 //
-// +forms : a transformation demo instead (weapons dropped on the knight in room 1-1).
+// +forms : a level-up demo instead (the hero fights in room 1-1 and gains EXP fast).
 //
 // Pixels are taken from the VGA output pins, matched with the pixel position
 // delayed by the same three clocks as the colour pipeline.
@@ -72,17 +72,13 @@ module tb_video;
         btnc = 1; wait_frames(2); btnc = 0; wait_frames(1);
         last_room = 1; last_floor = 1;
         if ($test$plusargs("forms")) begin
-            // ---- transformation demo: weapons are dropped on the knight (like a chest drop)
-            //      while the bot fights in room 1-1: gun path, then staff path ----
+            // ---- level-up demo: the hero fights in room 1-1; his EXP is topped up so
+            //      he goes student -> shop jacket -> graduation gown in a few seconds ----
             for (f = 0; f < 700 && st == 1; f = f + 1) begin
                 @(negedge clk);
                 if (dut.u_game.php[0] < 3) dut.u_game.php[0] = 3'd6;
-                if (f == 60 || f == 160 || f == 240 || f == 360 || f == 460 || f == 540) begin
-                    dut.u_game.ix[7] = dut.u_game.px[0]; dut.u_game.iy[7] = dut.u_game.py[0];
-                    dut.u_game.itype[7] = 3'd4; dut.u_game.ilock[7] = 0; dut.u_game.ialv[7] = 1;
-                    dut.u_game.idata[7] = (f < 300) ? 5'd1 : 5'd5;        // shotgun x3, then nova staff x3
-                end
-                if (f == 370) dut.u_game.ialv[7] = 0;                     // tidy away the dropped shotgun
+                if (f == 120 && dut.u_game.exp_pts < 11) dut.u_game.exp_pts = 8'd11;
+                if (f == 380 && dut.u_game.exp_pts < 59) dut.u_game.exp_pts = 8'd59;
                 if (dut.u_game.room_clear && dut.u_game.spawn_left == 0 && f < 620) begin
                     // keep the fight going for the demo: summon another wave
                     dut.u_game.room_clear = 0; dut.u_game.spawn_left = 4'd5; dut.u_game.spawn_tries = 0;

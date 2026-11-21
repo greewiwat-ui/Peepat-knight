@@ -152,10 +152,15 @@ module tb_top;
             $display("      boss defeated after %0d frames", t);
             wait_frames(3);
             capture(frame + 2);
-            opened = 0;
-            for (t = 0; t < 8; t = t + 1)
-                if (dut.u_game.ialv[t] && dut.u_game.itype[t] == 7) opened = opened + 1;
-            check(opened == 1, "a portal appears");
+            // the portal appears as soon as there is a free item slot (orbs may fill them for a moment)
+            opened = 0; x0 = 0;
+            while (opened == 0 && x0 < 120 && dut.u_game.floor_n == 1) begin
+                for (t = 0; t < 8; t = t + 1)
+                    if (dut.u_game.ialv[t] && dut.u_game.itype[t] == 7) opened = opened + 1;
+                if (opened == 0) begin wait_frames(1); x0 = x0 + 1; end
+            end
+            // (the bot may step on it the moment it appears and already be on floor 2)
+            check(opened == 1 || dut.u_game.floor_n == 2, "a portal appears");
             t = 0;
             while (dut.u_game.floor_n == 1 && st == 1 && t < 1500) begin
                 bot_step; wait_frames(1); t = t + 1;
@@ -188,10 +193,14 @@ module tb_top;
             wait_frames(3);
             shots = 0; t = 0;
             while (!dut.u_game.room_clear && st == 1 && t < 3000) begin
-                @(negedge clk); dut.u_game.pinv[0] = 6'd2;
+                @(negedge clk); dut.u_game.php[0] = 3'd6;          // (no blinking, so the captures show him)
+                // level the hero up on the way to show all three outfits
+                if (t == 20) dut.u_game.exp_pts = 8'd12;
+                if (t == 160) dut.u_game.exp_pts = 8'd60;
                 bot_step; wait_frames(1); t = t + 1;
-                if (t == 60) capture(frame + 1);
+                if (t == 30 || t == 120 || t == 175 || t == 260) capture(frame + 1);
             end
+            check(dut.u_game.pform[0] == 2, "the hero reached LV3 (graduation gown)");
             check(dut.u_game.room_clear, "all five component types beaten");
             $display("      cleared after %0d frames, score %h", t, score);
         end else if ($test$plusargs("gameover")) begin

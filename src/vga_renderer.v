@@ -49,7 +49,8 @@ module vga_renderer (
     input  wire [3:0]   p_wlv_flat,
     input  wire [5:0]   p_wpn2_flat,
     input  wire [1:0]   p_muz_flat,
-    input  wire [5:0]   p_form_flat,
+    input  wire [5:0]   p_form_flat,     // outfit per hero: 0 student, 1 shop jacket, 2 gown
+    input  wire [7:0]   exp_in,          // team EXP
     input  wire [1:0]   p_tr_flat,
     input  wire [79:0]  e_x_flat, e_y_flat,
     input  wire [7:0]   e_alive_flat,
@@ -228,24 +229,46 @@ module vga_renderer (
     reg [2:0]  c1_main, c2_main; reg c1_flash, c2_flash;
     reg [10:0] c1_key, c2_key;
     reg        h; reg [5:0] hid; reg [3:0] hrow, hcol; reg [2:0] hmain; reg hfl; reg [10:0] hkey;
+    reg        hface, hfs; reg [3:0] hfpx;
+    reg        c1_face, c2_face, c1_fs, c2_fs; reg [3:0] c1_fpx, c2_fpx;
+    // the hero's head is a pixelated photo (face_rom): 32x32, drawn from 16 px
+    // above the hero's box so the big head sits on the small body (rows 16-31)
+    wire [9:0] fy0 = wy - p_y_flat[9:0]   + 10'd16, fx0 = wx - p_x_flat[9:0];
+    wire [9:0] fy1 = wy - p_y_flat[19:10] + 10'd16, fx1 = wx - p_x_flat[19:10];
+    wire [4:0] fxm0 = p_left_flat[0] ? 5'd31 - fx0[4:0] : fx0[4:0];
+    wire [4:0] fxm1 = p_left_flat[1] ? 5'd31 - fx1[4:0] : fx1[4:0];
+    wire [3:0] fpx0, fpx1;
+    face_rom u_face0 (.face(p_tr_flat[0]), .row(fy0[4:0]), .col(fxm0), .px(fpx0));
+    face_rom u_face1 (.face(p_tr_flat[1]), .row(fy1[4:0]), .col(fxm1), .px(fpx1));
+    wire in_face0 = (fy0 < 10'd32) && (fx0 < 10'd32) && (fpx0 != 4'd0);
+    wire in_face1 = (fy1 < 10'd32) && (fx1 < 10'd32) && (fpx1 != 4'd0);
     reg [9:0]  dxc, dyc;
+    reg [4:0]  dxm;
     always @* begin
         c1_hit = 0; c2_hit = 0; c1_id = 0; c2_id = 0; c1_row = 0; c1_col = 0; c2_row = 0; c2_col = 0;
         c1_main = 0; c2_main = 0; c1_flash = 0; c2_flash = 0; c1_key = 0; c2_key = 0;
+        c1_face = 0; c2_face = 0; c1_fs = 0; c2_fs = 0; c1_fpx = 0; c2_fpx = 0;
         for (j = 0; j < 11; j = j + 1) begin
-            h = 0; hid = 0; hrow = 0; hcol = 0; hmain = 0; hfl = 0; hkey = 0;
+            h = 0; hid = 0; hrow = 0; hcol = 0; hmain = 0; hfl = 0; hkey = 0; hface = 0; hfs = 0; hfpx = 0;
             if (j < 2) begin
                 dxc = wx - p_x_flat[10*j +: 10];
                 dyc = wy - p_y_flat[10*j +: 10];
-                if (p_alive_flat[j] && !p_blink_flat[j] && dxc < 32 && dyc < 32) begin
-                    // knight (0-1) or transformation form: 25 + 2*(form-1), plus walk frame
+                if (p_alive_flat[j] && !p_blink_flat[j] && (j == 0 ? in_face0 : in_face1)) begin
+                    // head: the face photo (the level-up face while levelling up)
+                    h = 1; hface = 1; hfs = p_tr_flat[j]; hfpx = (j == 0) ? fpx0 : fpx1;
+                    hkey = {1'b0, p_y_flat[10*j +: 10]};
+                end else if (p_alive_flat[j] && !p_blink_flat[j] && dxc < 32 && dyc < 32 && dyc[4]) begin
+                    // body: 32x32 chibi at 1x, lower two 16x16 parts,
+                    // 45 + 4*outfit + 2*frame (+1 right half)
                     h = 1;
-                    hid = ((p_form_flat[3*j +: 3] == 3'd0) ? 6'd0 : 6'd23 + {2'b0, p_form_flat[3*j +: 3], 1'b0})
-                          + {5'b0, p_move_flat[j] & frame_cnt[3]};
-                    hrow = dyc[4:1]; hcol = p_left_flat[j] ? 4'd15 - dxc[4:1] : dxc[4:1];
-                    hmain = j[2:0]; hkey = {1'b0, p_y_flat[10*j +: 10]};
+                    dxm = p_left_flat[j] ? 5'd31 - dxc[4:0] : dxc[4:0];
+                    hid = 6'd45 + {1'b0, p_form_flat[3*j +: 2], 2'b0}
+                          + {4'b0, p_move_flat[j] & frame_cnt[3], 1'b0} + {5'b0, dxm[4]};
+                    hrow = dyc[3:0]; hcol = dxm[3:0];
+                    hmain = (p_form_flat[3*j +: 3] == 3'd2) ? 3'd5 : {1'b0, p_form_flat[3*j +: 2]};
+                    hkey = {1'b0, p_y_flat[10*j +: 10]};
                 end
-            end else if (j < 10) begin
+                        end else if (j < 10) begin
                 k = j - 2;
                 dxc = wx - e_x_flat[10*k +: 10];
                 dyc = wy - e_y_flat[10*k +: 10];
@@ -272,9 +295,12 @@ module vga_renderer (
             if (h) begin
                 if (!c1_hit || hkey > c1_key) begin
                     c2_hit = c1_hit; c2_id = c1_id; c2_row = c1_row; c2_col = c1_col; c2_main = c1_main; c2_flash = c1_flash; c2_key = c1_key;
+                    c2_face = c1_face; c2_fs = c1_fs; c2_fpx = c1_fpx;
                     c1_hit = 1; c1_id = hid; c1_row = hrow; c1_col = hcol; c1_main = hmain; c1_flash = hfl; c1_key = hkey;
+                    c1_face = hface; c1_fs = hfs; c1_fpx = hfpx;
                 end else if (!c2_hit || hkey > c2_key) begin
                     c2_hit = 1; c2_id = hid; c2_row = hrow; c2_col = hcol; c2_main = hmain; c2_flash = hfl; c2_key = hkey;
+                    c2_face = hface; c2_fs = hfs; c2_fpx = hfpx;
                 end
             end
         end
@@ -288,7 +314,7 @@ module vga_renderer (
         for (i = 1; i >= 0; i = i - 1) begin
             gx  = p_left_flat[i] ? p_x_flat[10*i +: 10] - 10'd16 : p_x_flat[10*i +: 10] + 10'd16;
             wdx = wx - gx;
-            wdy = wy - (p_y_flat[10*i +: 10] + {9'b0, p_move_flat[i] & frame_cnt[3]} + {9'b0, p_move_flat[i] & frame_cnt[3]});
+            wdy = wy - (p_y_flat[10*i +: 10] + 10'd6 + {9'b0, p_move_flat[i] & frame_cnt[3]});   // at the hero's hands
             if (p_alive_flat[i] && !p_blink_flat[i] && p_wpn_flat[3*i +: 3] != 3'd7 && wdx < 32 && wdy < 32) begin
                 w_hit = 1; w_id = 6'd14 + {3'b0, p_wpn_flat[3*i +: 3]};
                 w_row = wdy[4:1]; w_col = p_left_flat[i] ? 4'd15 - wdx[4:1] : wdx[4:1];
@@ -440,28 +466,27 @@ module vga_renderer (
         // muzzle flash at the gun barrel
         for (i = 0; i < 2; i = i + 1) begin
             fdx = absd(wx, p_left_flat[i] ? p_x_flat[10*i +: 10] - 10'd12 : p_x_flat[10*i +: 10] + 10'd44);
-            fdy = absd(wy, p_y_flat[10*i +: 10] + 10'd12);
+            fdy = absd(wy, p_y_flat[10*i +: 10] + 10'd20);
             if (p_alive_flat[i] && p_muz_flat[i] && odist(fdx, fdy) < 10'd6) begin
                 fx_hit = 1; fx_c = (odist(fdx, fdy) < 10'd3) ? 12'hFFF : 12'hFE6;
             end
         end
-        // forms: a spinning aura around the third forms, a rainbow pillar while transforming
+        // levels: a spinning aura at LV3, a rainbow pillar while levelling up
         for (i = 0; i < 2; i = i + 1) begin
             fdx = absd(wx, p_x_flat[10*i +: 10] + 10'd16);
-            fdy = absd(wy, p_y_flat[10*i +: 10] + 10'd16);
+            fdy = absd(wy, p_y_flat[10*i +: 10] + 10'd8);           // middle of head + body
             fd  = odist(fdx, fdy);
             if (p_alive_flat[i] && p_tr_flat[i]) begin
-                if (fdx < 10'd14 && (wy < p_y_flat[10*i +: 10] + 10'd32) && ((wy + {2'b0, frame_cnt}) & 10'h8) != 0) begin
+                if (fdx < 10'd14 && (wy < p_y_flat[10*i +: 10] - 10'd16) && ((wy + {2'b0, frame_cnt}) & 10'h8) != 0) begin   // above the head
                     fx_hit = 1; fx_c = rainbow(wy[5:3] + frame_cnt[2:0]);           // light pillar
                 end
-                if (fd >= 10'd22 + {7'b0, frame_cnt[2:0]} && fd < 10'd25 + {7'b0, frame_cnt[2:0]}) begin
+                if (fd >= 10'd28 + {7'b0, frame_cnt[2:0]} && fd < 10'd31 + {7'b0, frame_cnt[2:0]}) begin
                     fx_hit = 1; fx_c = 12'hFFF;
                 end
-            end else if (p_alive_flat[i] && (p_form_flat[3*i +: 3] == 3'd2 || p_form_flat[3*i +: 3] == 3'd4) &&
-                         fd >= 10'd20 && fd < 10'd22 && ((wx + wy + {1'b0, frame_cnt, 1'b0}) & 10'h8) != 0) begin
-                fx_hit = 1;
-                fx_c = (p_form_flat[3*i +: 3] == 3'd2) ? (frame_cnt[3] ? 12'hF62 : 12'hFB4)
-                                                      : (frame_cnt[3] ? 12'hC7F : 12'hFD4);
+            end else if (p_alive_flat[i] && p_form_flat[3*i +: 3] == 3'd2 &&
+                         fd >= 10'd26 && fd < 10'd28 && ((wx + wy + {1'b0, frame_cnt, 1'b0}) & 10'h8) != 0) begin
+                fx_hit = 1;                                        // LV3: a gold aura
+                fx_c = frame_cnt[3] ? 12'hFD4 : 12'hF62;
             end
         end
         // particles: sparks and expanding rings
@@ -500,6 +525,9 @@ module vga_renderer (
     reg       hud; reg [11:0] hud_c;
     reg [9:0] hx;
     reg [7:0] en;
+    // EXP bar width (0..96): LV1 0-11 EXP, LV2 12-59 EXP, LV3 from 60
+    wire [9:0] exp_w = (exp_in >= 8'd60) ? 10'd96 :
+                       (exp_in >= 8'd12) ? {1'b0, exp_in - 8'd12, 1'b0} : {exp_in[6:0], 3'b0};
     always @* begin
         hud = (y < 10'd32); hud_c = 12'h112;
         if (y == 10'd31) hud_c = 12'h446;
@@ -517,6 +545,9 @@ module vga_renderer (
                             ((hx == 10'd51 || hx == 10'd75 || hx == 10'd99) ? 12'h667 : 12'hBBC) : 12'h334;
                 if (hx >= 10'd28 && hx < 10'd128 && y >= 10'd22 && y < 10'd28)
                     hud_c = ((hx - 10'd28) < {3'b0, en[7:1]}) ? ((y == 10'd22) ? 12'hAEF : 12'h4AF) : 12'h123;
+                // EXP to the next level (gold strip under the bars; full and flashing at LV3)
+                if (hx >= 10'd28 && hx < 10'd124 && y >= 10'd29 && y < 10'd31)
+                    hud_c = ((hx - 10'd28) < exp_w) ? ((exp_in >= 8'd60 && frame_cnt[4]) ? 12'hFFA : 12'hFC3) : 12'h332;
                 // label dots
                 if (hx >= 10'd10 && hx < 10'd22 && y >= 10'd4 && y < 10'd10)  hud_c = 12'hE33;
                 if (hx >= 10'd10 && hx < 10'd22 && y >= 10'd13 && y < 10'd19) hud_c = 12'hBBC;
@@ -568,6 +599,10 @@ module vga_renderer (
                 if (s_col >= 30 && s_col < 35) s_ch = sch("SCORE", 5, s_col - 30);
                 if (s_col >= 35 && s_col < 39) begin s_ch = digit(score[4*(38 - s_col) +: 4]); s_color = 12'hFC3; end
                 if (!two_p && auto_aim && s_col >= 13 && s_col < 21) begin s_ch = sch("AUTO-AIM", 8, s_col - 13); s_color = 12'h667; end
+                if (!two_p && s_col >= 22 && s_col < 24) begin s_ch = sch("LV", 2, s_col - 22); s_color = 12'hFC3; end
+                if (!two_p && s_col == 6'd24) begin
+                    s_ch = digit((exp_in >= 8'd60) ? 4'd3 : (exp_in >= 8'd12) ? 4'd2 : 4'd1); s_color = 12'hFC3;
+                end
             end
             // weapon level in the HUD
             if (y >= 10'd8 && y < 10'd24) begin
@@ -617,23 +652,19 @@ module vga_renderer (
                 end
                 3'd6: begin if (b_row == 4'd4 && b_col >= 7 && b_col < 13) begin b_ch = sch("CLEAR!", 6, b_col - 7); b_color = 12'h8F8; end end
                 4'd8: begin                                     // transformation!
-                    if (b_row == 4'd4 && b_col >= 5 && b_col < 15) begin b_ch = sch("TRANSFORM!", 10, b_col - 5); b_rain = 1; end
+                    if (b_row == 4'd4 && b_col >= 5 && b_col < 15) begin b_ch = sch("LEVEL UP!!", 10, b_col - 5); b_rain = 1; end
                     if (s_row == 5'd10) begin
                         s_color = rainbow(s_col[2:0] + frame_cnt[3:1]);
                         case (banner_arg[2:0])
-                            3'd1: if (s_col >= 12 && s_col < 27) s_ch = sch("ARMORED TROOPER", 15, s_col - 12);
-                            3'd2: if (s_col >= 11 && s_col < 28) s_ch = sch("SHADOW GUNSLINGER", 17, s_col - 11);
-                            3'd3: if (s_col >= 12 && s_col < 27) s_ch = sch("APPRENTICE MAGE", 15, s_col - 12);
-                            default: if (s_col >= 16 && s_col < 24) s_ch = sch("ARCHMAGE", 8, s_col - 16);
+                            3'd1:    if (s_col >= 13 && s_col < 27) s_ch = sch("LV2 SHOP SHIRT", 14, s_col - 13);
+                            default: if (s_col >= 14 && s_col < 26) s_ch = sch("LV3 GRADUATE", 12, s_col - 14);
                         endcase
                     end
                     if (s_row == 5'd11 && s_col >= 12 && s_col < 28) begin
                         s_color = 12'hBBC;
                         case (banner_arg[2:0])
-                            3'd1:    s_ch = sch("    DAMAGE UP   ", 16, s_col - 12);
-                            3'd2:    s_ch = sch("DAMAGE+ FIRE X2 ", 16, s_col - 12);
-                            3'd3:    s_ch = sch("DAMAGE+ MANA UP ", 16, s_col - 12);
-                            default: s_ch = sch("DAMAGE+ MANA X4 ", 16, s_col - 12);
+                            3'd1:    s_ch = sch("DAMAGE+ FULL HP ", 16, s_col - 12);
+                            default: s_ch = sch("FIRE X2 MANA X2 ", 16, s_col - 12);
                         endcase
                     end
                 end
@@ -662,21 +693,31 @@ module vga_renderer (
 
     // ---------------- title screen decorations (use the character ports) ----------------
     reg       t1_hit, t2_hit; reg [5:0] t1_id, t2_id; reg [3:0] t1_row, t1_col, t2_row, t2_col; reg [2:0] t1_main, t2_main;
-    reg [9:0] tdx, tdy;
+    reg       t1_face; reg [3:0] t1_fpx;
+    wire [9:0] t_fy = y - 10'd152, t_fx = x - 10'd96;
+    wire [3:0] tfpx;
+    face_rom u_face_t (.face(1'b0), .row(t_fy[4:0]), .col(t_fx[4:0]), .px(tfpx));
+    reg [9:0] tdx, tdy, t1y;
     always @* begin
         t1_hit = 0; t2_hit = 0; t1_id = 0; t2_id = 0; t1_row = 0; t1_col = 0; t2_row = 0; t2_col = 0; t1_main = 0; t2_main = 0;
+        t1_face = 0; t1_fpx = 0;
         tdx = x - 10'd96;
-        if (y >= 10'd168 && y < 10'd200 && x >= 10'd96 && x < 10'd544) begin
+        t1y = y - 10'd152;
+        if (y >= 10'd152 && y < 10'd200 && x >= 10'd96 && x < 10'd192) begin
+            // the hero in his three outfits: face photo on top, chibi body below
+            if (t1y < 10'd32 && tfpx != 4'd0) begin
+                t1_hit = 1; t1_face = 1; t1_fpx = tfpx;
+            end else if (t1y >= 10'd32) begin
+                t1_hit = 1; t1_row = t1y[3:0]; t1_col = tdx[3:0];
+                t1_id  = 6'd45 + {2'b0, tdx[6:5], 2'b0} + {4'b0, frame_cnt[4], 1'b0} + {5'b0, tdx[4]};
+                t1_main = (tdx[6:5] == 2'd2) ? 3'd5 : {1'b0, tdx[6:5]};
+            end
+        end else if (y >= 10'd168 && y < 10'd200 && x >= 10'd96 && x < 10'd544) begin
             // a parade of 14 sprites at 2x: knights, enemies, chest and weapons
             t1_row = y[4:1] - 4'd4;          // (y - 168) / 2 ; 168 = 5*32 + 8
             t1_col = tdx[4:1];
             t1_hit = 1;
-            case (tdx[8:5])      // knight and its four forms, then the monsters and a chest
-                4'd0: begin t1_id = {5'd0, frame_cnt[4]};          t1_main = 3'd0; end
-                4'd1: begin t1_id = 6'd25 + {5'd0, frame_cnt[4]};  t1_main = 3'd0; end
-                4'd2: begin t1_id = 6'd27 + {5'd0, frame_cnt[4]};  t1_main = 3'd1; end
-                4'd3: begin t1_id = 6'd29 + {5'd0, frame_cnt[4]};  t1_main = 3'd0; end
-                4'd4: begin t1_id = 6'd31 + {5'd0, frame_cnt[4]};  t1_main = 3'd1; end
+            case (tdx[8:5])      // the hero's three outfits, then the monsters and a chest
                 4'd6: begin t1_id = 6'd2 + {5'd0, frame_cnt[4]};   t1_main = 3'd2; end
                 4'd7: begin t1_id = 6'd4 + {5'd0, frame_cnt[4]};   t1_main = 3'd3; end
                 4'd8: begin t1_id = 6'd8 + {5'd0, frame_cnt[2]};   t1_main = 3'd5; end
@@ -704,6 +745,7 @@ module vga_renderer (
     reg [11:0] a_tile; reg a_shadow;
     reg        a_pic;
     reg        a_c1, a_c2; reg [5:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [2:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
+    reg        a_c1face, a_c2face, a_c1fs, a_c2fs; reg [3:0] a_c1fpx, a_c2fpx;
     reg        a_w; reg [5:0] a_wid; reg [3:0] a_wr, a_wc;
     reg        a_it; reg [5:0] a_itid; reg [3:0] a_itr, a_itc; reg a_itdim;
     reg        a_glow; reg [11:0] a_glowc;
@@ -721,10 +763,13 @@ module vga_renderer (
         a_pic <= pic_px;
         if (state == ST_TITLE) begin
             a_c1 <= t1_hit; a_c1id <= t1_id; a_c1r <= t1_row; a_c1c <= t1_col; a_c1m <= t1_main; a_c1f <= 0;
+            a_c1face <= t1_face; a_c1fs <= 1'b0; a_c1fpx <= t1_fpx; a_c2face <= 1'b0;
             a_c2 <= t2_hit; a_c2id <= t2_id; a_c2r <= t2_row; a_c2c <= t2_col; a_c2m <= t2_main; a_c2f <= 0;
             a_w <= 0; a_it <= 0; a_glow <= 0; a_pb <= 0; a_kb <= 0; a_fx <= 0;
         end else begin
             a_c1 <= c1_hit && y >= 10'd32; a_c1id <= c1_id; a_c1r <= c1_row; a_c1c <= c1_col; a_c1m <= c1_main; a_c1f <= c1_flash;
+            a_c1face <= c1_face; a_c1fs <= c1_fs; a_c1fpx <= c1_fpx;
+            a_c2face <= c2_face; a_c2fs <= c2_fs; a_c2fpx <= c2_fpx;
             a_c2 <= c2_hit && y >= 10'd32; a_c2id <= c2_id; a_c2r <= c2_row; a_c2c <= c2_col; a_c2m <= c2_main; a_c2f <= c2_flash;
             a_w <= w_hit && y >= 10'd32; a_wid <= w_id; a_wr <= w_row; a_wc <= w_col;
             a_it <= it_hit; a_itid <= it_id; a_itr <= it_row; a_itc <= it_col; a_itdim <= it_dim;
@@ -743,14 +788,23 @@ module vga_renderer (
     // =====================================================================
     // STAGE B: ROM lookups and layer composition
     // =====================================================================
-    wire [3:0] c1_px, c2_px, w_px, it_px;
-    sprite_rom r_c1 (.id(a_c1id), .row(a_c1r), .col(a_c1c), .px(c1_px));
-    sprite_rom r_c2 (.id(a_c2id), .row(a_c2r), .col(a_c2c), .px(c2_px));
+    wire [3:0] c1_spx, c2_spx, w_px, it_px;
+    sprite_rom r_c1 (.id(a_c1id), .row(a_c1r), .col(a_c1c), .px(c1_spx));
+    sprite_rom r_c2 (.id(a_c2id), .row(a_c2r), .col(a_c2c), .px(c2_spx));
     sprite_rom r_w  (.id(a_wid),  .row(a_wr),  .col(a_wc),  .px(w_px));
     sprite_rom r_it (.id(a_itid), .row(a_itr), .col(a_itc), .px(it_px));
+    // a character pixel is either a sprite pixel or a face-photo pixel
+    wire [3:0] c1_px = a_c1face ? a_c1fpx : c1_spx;
+    wire [3:0] c2_px = a_c2face ? a_c2fpx : c2_spx;
+    wire [11:0] c1_frgb, c2_frgb;
+    face_palette fp_c1 (.face(a_c1fs), .idx(a_c1fpx), .rgb(c1_frgb));
+    face_palette fp_c2 (.face(a_c2fs), .idx(a_c2fpx), .rgb(c2_frgb));
     wire [11:0] c1_rgb, c2_rgb, w_rgb, it_rgb;
-    palette p_c1 (.idx(c1_px), .main_sel(a_c1m), .rgb(c1_rgb));
-    palette p_c2 (.idx(c2_px), .main_sel(a_c2m), .rgb(c2_rgb));
+    wire [11:0] c1_srgb, c2_srgb;
+    palette p_c1 (.idx(c1_spx), .main_sel(a_c1m), .rgb(c1_srgb));
+    assign c1_rgb = a_c1face ? c1_frgb : c1_srgb;
+    palette p_c2 (.idx(c2_spx), .main_sel(a_c2m), .rgb(c2_srgb));
+    assign c2_rgb = a_c2face ? c2_frgb : c2_srgb;
     palette p_w  (.idx(w_px),  .main_sel(3'd7),  .rgb(w_rgb));
     palette p_it (.idx(it_px), .main_sel(3'd7),  .rgb(it_rgb));
 

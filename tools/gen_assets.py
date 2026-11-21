@@ -24,12 +24,12 @@ CODE = {".": 0, "M": 1, "m": 2, "k": 3, "W": 4, "s": 5, "g": 6, "G": 7,
 
 # fixed colours for indices 3..15 (12-bit RGB)
 FIXED = {3: 0x112, 4: 0xFFF, 5: 0xFDB, 6: 0xBBC, 7: 0x667, 8: 0xE33, 9: 0xF92,
-         10: 0xFE5, 11: 0xA63, 12: 0x632, 13: 0x5D5, 14: 0x5DF, 15: 0xB5F}
+         10: 0xFE5, 11: 0x853, 12: 0x321, 13: 0x5D5, 14: 0x5DF, 15: 0xB5F}
 
 # main / main-shadow colour sets (index 1 and 2 of a sprite)
 MAINS = [
-    ("P1 knight", 0x48E, 0x237),
-    ("P2 knight", 0xF84, 0x942),
+    ("student tie", 0x236, 0x124),   # LV1: navy tie
+    ("shop shirt",  0x69B, 0x357),   # LV2: department shop jacket
     ("resistor",  0xDB8, 0x974),   # beige body
     ("op-amp",    0xEC3, 0x962),   # yellow triangle
     ("capacitor", 0x35B, 0x128),   # blue electrolytic can
@@ -753,6 +753,27 @@ kmWmWmWmWmWmWmmk
 """)
 
 
+# The student hero: a 32x32 chibi body drawn in tools/chibi.py, shown at 1x.
+# In the game the head is the pixelated photo from face_rom.v (tools/gen_face.py);
+# the drawn head (43-44) is only a spare. Body parts have no head in them:
+#   43 head left, 44 head right
+#   45 + 4*outfit + 2*frame : body left,  46 + ... : body right
+#   outfit 0 = student uniform (main set 0), 1 = shop jacket (set 1), 2 = red gown (set 5)
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import chibi as _chibi
+HERO_FIRST_ID = len(SPRITES)            # 43
+assert HERO_FIRST_ID == 43, HERO_FIRST_ID
+def _quad(g, qx, qy):
+    return "\n".join("".join(r[qx:qx + 16]) for r in g[qy:qy + 16])
+_g = _chibi.compose(0, 0)
+SPRITES.append(_quad(_g, 0, 0)); SPRITES.append(_quad(_g, 16, 0))
+for _o in range(3):
+    for _f in range(2):
+        _g = _chibi.compose(_o, _f, with_head=False)
+        SPRITES.append(_quad(_g, 0, 16)); SPRITES.append(_quad(_g, 16, 16))
+
+
 def sprite_rows(art, sid):
     lines = art.strip("\n").split("\n")
     assert len(lines) == 16, (sid, len(lines))
@@ -775,7 +796,7 @@ def gen_sprites():
          "//      20 heart, 21 energy orb, 22 shrine, 23 skull icon, 24 crown icon,",
          "//      25-26 armored trooper, 27-28 shadow gunslinger, 29-30 apprentice mage, 31-32 archmage,",
          "//      33-40 hydra boss, 32x32 in four 16x16 parts per frame (A: 33-36, B: 37-40; TL, TR, BL, BR),",
-         "//      41-42 Nexys A7 board",
+         "//      41-42 Nexys A7 board, 43-56 student hero (32x32 at 1x: 43-44 head, then body parts per outfit/frame)",
          "module sprite_rom (",
          "    input  wire [5:0] id,",
          "    input  wire [3:0] row,",
@@ -916,7 +937,7 @@ def preview(path):
     img = Image.new("RGB", (n * 18 * S, 18 * S), (40, 40, 52))
     px = img.load()
     for sid, art in enumerate(SPRITES):
-        main = MAINS[([0, 0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] + [7] * 13 + [0] * 8 + [6] * 8 + [5] * 2)[sid]]
+        main = MAINS[([0, 0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] + [7] * 13 + [0] * 8 + [6] * 8 + [5] * 2 + [0] * 14)[sid]]
         for r, v in enumerate(sprite_rows(art, sid)):
             for c in range(16):
                 i = (v >> (4 * c)) & 15

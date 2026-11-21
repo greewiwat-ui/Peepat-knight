@@ -13,8 +13,8 @@ iverilog -g2005 -o sim/tb_pic.vvp sim/tb_picture_rooms.v src/game_core.v src/roo
 echo "== keyboard =="
 iverilog -g2005 -Isim -o sim/tb_kbd.vvp sim/tb_ps2_keyboard.v src/ps2_keyboard.v && vvp -n sim/tb_kbd.vvp
 
-echo "== transformations =="
-iverilog -g2005 -o sim/tb_tf.vvp sim/tb_transform.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_tf.vvp
+echo "== levels (EXP / outfits) =="
+iverilog -g2005 -o sim/tb_lv.vvp sim/tb_levels.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_lv.vvp
 
 echo "== enemy AI =="
 iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_ai.vvp

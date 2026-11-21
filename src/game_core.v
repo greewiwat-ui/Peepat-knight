@@ -72,7 +72,8 @@ module game_core (
     output wire [3:0]  p_wlv_flat,     // its level 0..2 (2 x 2 bits)
     output wire [5:0]  p_wpn2_flat,    // the other weapon slot
     output wire [1:0]  p_muz_flat,     // muzzle flash
-    output wire [5:0]  p_form_flat,    // 2 x 3 bits: 0 knight, 1 trooper, 2 gunslinger, 3 apprentice, 4 archmage
+    output wire [5:0]  p_form_flat,    // 2 x 3 bits: outfit 0 student, 1 shop jacket, 2 graduation gown
+    output wire [7:0]  exp_out,        // team EXP (0..255)
     output wire [1:0]  p_tr_flat,      // transforming right now
     // ---- enemies ----
     output wire [79:0] e_x_flat, e_y_flat,
@@ -146,7 +147,9 @@ module game_core (
     reg       pslot [0:1];      // which slot is in hand
     reg       pswp [0:1];       // swap button last frame
     reg [2:0] pform [0:1];      // current form
-    reg [5:0] ptr [0:1];        // transformation animation frames left (invincible)
+    reg [5:0] ptr [0:1];        // level-up animation frames left (invincible)
+    reg [7:0] exp_pts;          // team EXP
+    reg [5:0] add_xp;
     // enemies
     reg [9:0] ex [0:NE-1];  reg [9:0] ey [0:NE-1];
     // enemies are circuit components:
@@ -330,23 +333,17 @@ module game_core (
             default:   w_dmg = 4'd3 + {2'b0, lv};
         endcase
     endfunction
-
-    // ---------------- transformations ----------------
-    // The form follows the weapon in hand:
-    //   pistol / nothing          -> 0 Knight
-    //   shotgun / SMG / laser     -> 1 Armored Trooper,  at LV3 -> 2 Shadow Gunslinger
-    //   fire staff / nova staff   -> 3 Apprentice Mage,  at LV3 -> 4 Archmage
-    function [2:0] form_of(input [2:0] w, input [1:0] lv);
-        case (w)
-            W_SHOTGUN, W_SMG, W_LASER: form_of = (lv == 2'd2) ? 3'd2 : 3'd1;
-            W_FIRE, W_NOVA:            form_of = (lv == 2'd2) ? 3'd4 : 3'd3;
-            default:                   form_of = 3'd0;
-        endcase
+    // ---- levels: the team earns EXP for every kill and both heroes level up ----
+    //   resistor / LED 1, op-amp 2, capacitor 3, Nexys A7 5, boss 15 EXP
+    //   LV1 student uniform -> LV2 shop jacket at 12 EXP -> LV3 graduation gown at 60 EXP
+    localparam [7:0] EXP_LV2 = 8'd12, EXP_LV3 = 8'd60;
+    function [2:0] level_of(input [7:0] e);
+        level_of = (e >= EXP_LV3) ? 3'd2 : (e >= EXP_LV2) ? 3'd1 : 3'd0;
     endfunction
-    // bonuses: every higher form hits harder; the Gunslinger shoots twice as
-    // fast, the Archmage pays half energy and both mage forms recharge faster
+    // bonuses: LV2 +1 damage and faster energy; LV3 +2 damage, shoots twice as
+    // fast, pays half energy and recharges fastest
     function [3:0] f_dmg(input [2:0] f);
-        f_dmg = (f == 3'd2 || f == 3'd4) ? 4'd2 : (f == 3'd0) ? 4'd0 : 4'd1;
+        f_dmg = (f == 3'd2) ? 4'd2 : (f == 3'd1) ? 4'd1 : 4'd0;
     endfunction
 
     // add 1 to a 4-digit BCD number (stops at 9999)
@@ -399,6 +396,7 @@ module game_core (
             end
         end
     endgenerate
+    assign exp_out = exp_pts;
     // positions that wrapped below 0 or are past the screen edge are blocked too
     wire offscreen = (hx2 >= 10'd640) || (hy2 >= 10'd480) || (hx0 > hx2) || (hy0 > hy2);
     wire blocked   = (|sol) | offscreen;
@@ -411,8 +409,8 @@ module game_core (
     wire [2:0] cur_w   = pslot[cur_p] ? pw1[cur_p] : pw0[cur_p];
     wire [1:0] cur_lv  = pslot[cur_p] ? pl1[cur_p] : pl0[cur_p];
     wire [2:0] cur_f   = pform[cur_p];
-    wire [2:0] new_f   = form_of(cur_w, cur_lv);
-    wire [7:0] cur_cost = (cur_f == 3'd4) ? {1'b0, w_cost(cur_w) >> 1} : w_cost(cur_w);
+    wire [2:0] new_f   = level_of(exp_pts);
+    wire [7:0] cur_cost = (cur_f == 3'd2) ? {1'b0, w_cost(cur_w) >> 1} : w_cost(cur_w);
 
     // nearest target (live enemy or boss) to the current knight, for auto-aim
     reg [10:0] best_d, d_tmp;
@@ -585,6 +583,8 @@ module game_core (
             if (ehp[e] <= d) begin
                 ealive[e] <= 1'b0;
                 add_pts = add_pts + ((etype[e] == 3'd4) ? 6'd5 : (etype[e] == 3'd2) ? 6'd3 : 6'd1);
+                add_xp  = add_xp  + ((etype[e] == 3'd4) ? 6'd5 : (etype[e] == 3'd2) ? 6'd3 :
+                                     (etype[e] == 3'd1) ? 6'd2 : 6'd1);
                 push_burst(ex[e] + 10'd16, ey[e] + 10'd16, 2'd0,
                            (etype[e] == 3'd0) ? 4'd4 : (etype[e] == 3'd1) ? 4'd6 :
                            (etype[e] == 3'd2) ? 4'd3 : 4'd6, (etype[e] == 3'd4) ? 4'd12 : 4'd8);
@@ -608,6 +608,7 @@ module game_core (
             if (bhp <= {3'b0, d}) begin
                 bhp <= 0; balive <= 1'b0;
                 add_pts = add_pts + 6'd50;
+                add_xp  = add_xp  + 6'd15;
                 push_burst(bx_b + 10'd32, by_b + 10'd32, 2'd2, 4'd7, 4'd15);
                 shake_t <= 4'd15; flash_t <= 4'd10;
                 ev_boom <= 1'b1;
@@ -733,7 +734,7 @@ module game_core (
     always @(posedge clk) begin
         ev_start <= 1'b0; ev_shoot <= 1'b0; ev_hit <= 1'b0; ev_kill <= 1'b0; ev_hurt <= 1'b0;
         ev_clear <= 1'b0; ev_over <= 1'b0; ev_power <= 1'b0; ev_boom <= 1'b0; ev_open <= 1'b0;
-        add_pts = 6'd0; hurt0 = 2'd0; hurt1 = 2'd0;
+        add_pts = 6'd0; add_xp = 6'd0; hurt0 = 2'd0; hurt1 = 2'd0;
         bp_v = 1'b0; bp_x = 0; bp_y = 0; bp_kind = 0; bp_col = 0; bp_n = 0;
         fq_pop = 1'b0;
 
@@ -742,7 +743,7 @@ module game_core (
             two_p <= 0; floor_n <= 4'd1; room_idx <= 3'd1; room_type <= RT_BATTLE; room_tpl <= 0;
             door_state <= 0; door_dest <= 0; room_clear <= 0;
             banner_t <= 0; banner_kind <= 0; banner_arg <= 0; flash_t <= 0; shake_t <= 0;
-            score <= 0; hiscore <= 0; frame_cnt <= 0; pend <= 0; start_prev <= 1'b1;
+            score <= 0; hiscore <= 0; frame_cnt <= 0; pend <= 0; start_prev <= 1'b1; exp_pts <= 0;
             waves_left <= 0; spawn_left <= 0; spawn_tries <= 0; spawn_wait <= 0;
             pend_chest <= 0; pend_portal <= 0; pend_shrine <= 0; next_floor_req <= 0;
             cx <= 0; cy <= 0; csz <= 0; tvy <= 0; nbx <= 0; nby <= 0;
@@ -793,7 +794,7 @@ module game_core (
                 ST_TITLE: if (start_edge) begin
                     state <= ST_PLAY;
                     two_p <= two_player_sw;
-                    score <= 0; pend <= 0; floor_n <= 4'd1;
+                    score <= 0; pend <= 0; floor_n <= 4'd1; exp_pts <= 0;
                     for (i = 0; i < 2; i = i + 1) begin
                         palive[i] <= (i == 0) ? 1'b1 : two_player_sw;
                         php[i] <= MAX_HP; psh[i] <= MAX_SH; pen[i] <= MAX_EN;
@@ -882,13 +883,14 @@ module game_core (
                         if (preg[cur_p] != 0) preg[cur_p] <= preg[cur_p] - 1'b1;
                         else if (psh[cur_p] < MAX_SH && frame_cnt[4:0] == 5'd0) psh[cur_p] <= psh[cur_p] + 1'b1;
                         if (pen[cur_p] < MAX_EN &&
-                            ((cur_f == 3'd4) ? (frame_cnt[1:0] == 2'd0) : (cur_f == 3'd3) ? (frame_cnt[2:0] == 3'd0) : (frame_cnt[3:0] == 4'd0)))
+                            ((cur_f == 3'd2) ? (frame_cnt[1:0] == 2'd0) : (cur_f == 3'd1) ? (frame_cnt[2:0] == 3'd0) : (frame_cnt[3:0] == 4'd0)))
                             pen[cur_p] <= pen[cur_p] + 1'b1;
-                        // ---- transformation: the form follows the weapon in hand ----
+                        // ---- level up: the outfit follows the team's EXP ----
                         if (ptr[cur_p] != 0) ptr[cur_p] <= ptr[cur_p] - 1'b1;
-                        if (new_f != cur_f) begin
+                        if (new_f != cur_f && palive[cur_p]) begin
                             pform[cur_p] <= new_f;
-                            if (new_f != 3'd0) begin
+                            if (new_f > cur_f) begin
+                                php[cur_p] <= MAX_HP; pen[cur_p] <= MAX_EN;     // full heal
                                 ptr[cur_p]  <= 6'd60;                 // 1 s of glory (and invincibility)
                                 flash_t     <= 4'd12;
                                 shake_t     <= 4'd8;
@@ -936,7 +938,8 @@ module game_core (
                             ev_shoot    <= 1'b1;
                             sh_en <= 1'b0; sh_own <= cur_p; sh_kind <= cur_w; sh_dmg <= w_dmg(cur_w, cur_lv) + f_dmg(cur_f);
                             sh_x  <= cx + ((cur_w == W_LASER || cur_w == W_FIRE) ? 10'd10 : 10'd12);
-                            sh_y  <= (blocked ? py[cur_p] : cy) + ((cur_w == W_LASER || cur_w == W_FIRE) ? 10'd10 : 10'd12);
+                            // from the hero's hands (the chibi holds the weapon low)
+                            sh_y  <= (blocked ? py[cur_p] : cy) + ((cur_w == W_LASER || cur_w == W_FIRE) ? 10'd18 : 10'd20);
                             // aim direction used for this shot
                             m3 = 0;
                             case (cur_w)
@@ -1460,8 +1463,10 @@ module game_core (
             if (pend != 0) begin
                 score <= bcd_inc(score);
                 pend  <= pend - 1'b1 + add_pts;
+                exp_pts <= ({1'b0, exp_pts} + add_xp > 9'd255) ? 8'd255 : exp_pts + add_xp;
             end else
                 pend  <= add_pts;
+                exp_pts <= ({1'b0, exp_pts} + add_xp > 9'd255) ? 8'd255 : exp_pts + add_xp;
         end
     end
 

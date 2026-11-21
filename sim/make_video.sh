@@ -13,7 +13,7 @@ ffmpeg -y -loglevel error -framerate 30 -pattern_type glob -i 'sim/video/*.ppm' 
     -c:v libx264 -pix_fmt yuv420p -crf 18 docs/gameplay.mp4
 ffmpeg -y -loglevel error -framerate 30 -pattern_type glob -i 'sim/video/*.ppm' \
     -vf "fps=15,scale=480:-1:flags=neighbor,split[a][b];[a]palettegen[p];[b][p]paletteuse" docs/gameplay.gif
-# transformation demo
+# level-up demo
 rm -rf sim/video && mkdir -p sim/video
 ./obj_vid/Vtb_video +forms
 find sim/video -name '*.ppm' -size -900k -delete
