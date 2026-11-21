@@ -1,4 +1,4 @@
-// tb_picture_rooms: in the lecture hall (room 1-2) a knight can walk along each
+// tb_picture_rooms: in the lecture hall a knight can walk along each
 // gap between the rows of benches, and the bench edges still block him.
 `timescale 1ns/1ps
 module tb_picture_rooms;
@@ -17,7 +17,7 @@ module tb_picture_rooms;
         repeat (5) @(posedge clk); rst = 0;
         frame; start = 1; frame; start = 0; repeat (6) frame;
         @(negedge clk);
-        force g.room_idx = 3'd2;
+        g.room_pic_r = 2'd2;
         for (i = 0; i < 8; i = i + 1) begin g.ealive[i] = 0; g.ialv[i] = 0; end
         frame;
         if (g.room_pic != 2) begin $display("FAIL room_pic=%0d", g.room_pic); fails = fails + 1; end

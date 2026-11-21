@@ -26,6 +26,9 @@ task bot_step;
             if (dut.u_game.room_pic == 2) begin           // lecture hall: centre aisle
                 bot_tx = 308;
                 bot_ty = 300 + (((bot_t % 100) < 50) ? -60 : 60);
+            end else if (dut.u_game.room_pic == 3) begin  // meeting room: the open strip in front
+                bot_tx = 304 + (((bot_t % 160) < 80) ? -120 : 120);
+                bot_ty = 392;
             end else begin
                 bot_tx = 304 + (((bot_t % 160) < 80) ? -40 : 40);
                 bot_ty = (dut.u_game.room_pic == 1 ? 272 : 224) + (((bot_t % 100) < 50) ? -40 : 40);
@@ -51,7 +54,8 @@ task bot_step;
                 for (bot_i = 3; bot_i >= 0; bot_i = bot_i - 1)
                     if (dut.u_game.door_state[2*bot_i +: 2] == 2) bot_s = bot_i;
                 if (bot_s == 0 || bot_s == 2) begin
-                    if (bot_px < 300 || bot_px > 308) begin bot_tx = 304; bot_ty = (dut.u_game.room_pic == 1) ? 272 : (dut.u_game.room_pic == 2) ? 380 : 224; end
+                    if (bot_px < 300 || bot_px > 308) begin bot_tx = 304; bot_ty = (dut.u_game.room_pic == 1) ? 272 : (dut.u_game.room_pic == 2) ? 380 :
+                                                                                  (dut.u_game.room_pic == 3) ? 392 : 224; end
                     else begin bot_tx = 304; bot_ty = (bot_s == 0) ? 0 : 470; end
                 end else if (bot_s == 1 || bot_s == 3) begin
                     if (bot_py < 236 || bot_py > 244) begin bot_tx = (bot_px < 304) ? bot_px : bot_px; bot_ty = 240;

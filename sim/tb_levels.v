@@ -89,9 +89,10 @@ module tb_levels;
         check(g.bdmg[0] == 4 && g.bdmg[1] == 4 && g.bdmg[2] == 4, "LV3: pellet damage 2 + 2");
         frames(30);
         @(negedge clk); g.pen[0] = 8'd100; e1 = 100;
-        p1 = 7'b0010000; frame; p1 = 0; frames(2);
+        p1 = 7'b0010000; frame; p1 = 0;
         e2 = g.pen[0];
-        check(e1 - e2 >= 1 && e1 - e2 <= 3,                     "LV3: half energy per shot");
+        // shotgun costs 2 at LV1-2, 1 at LV3 (energy may also tick up by 1 in that frame)
+        check(g.pfcd[0] != 0 && e2 >= 99 && e2 <= 100,         "LV3: half energy per shot");
 
         // EXP never wraps past 255
         @(negedge clk); g.exp_pts = 8'd252;

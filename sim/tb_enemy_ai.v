@@ -1,12 +1,12 @@
-// tb_enemy_ai: checks that a slime trapped behind a crate wall finds its way
-// around it (wall-following detour) instead of getting stuck forever.
+// tb_enemy_ai: checks that an enemy blocked by furniture finds its way around
+// it (wall-following detour) instead of getting stuck forever.
 //
-// Scene: room template 3 (four crate walls). The slime starts right behind the
-// upper-left wall (tile column 11, rows 4-10); the knight is on the far left,
-// strafing up and down. Going up is a dead end (the gap above the wall is too
-// small), so the slime has to follow the wall down and around its lower end.
+// Scene: the meeting room. A resistor starts in the open strip
+// above the left table island; the hero is in the strip below it, strafing
+// left and right. Walking straight down runs into the tables, so the
+// resistor has to follow the island's edge and come round one of its ends.
 //
-// Run: iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.v src/lfsr.v && vvp sim/tb_ai.vvp
+// Run: iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp sim/tb_ai.vvp
 `timescale 1ns/1ps
 module tb_enemy_ai;
     reg clk = 0; always #20 clk = ~clk;
@@ -27,24 +27,23 @@ module tb_enemy_ai;
         repeat (6) frame;                                  // let the first wave spawn
 
         @(negedge clk);
-        force g.room_tpl = 3'd3;                           // crate walls
-        force g.room_idx = 3'd3;                           // a tile room (1-1 and 1-2 are pictures)
+        g.room_pic_r = 2'd3;                               // the meeting room
         for (i = 1; i < 8; i = i + 1) g.ealive[i] = 0;
         for (i = 0; i < 8; i = i + 1) g.ialv[i] = 0;
-        g.ealive[0] = 1; g.etype[0] = 0; g.ex[0] = 196; g.ey[0] = 100; g.edet[0] = 0;
+        g.ealive[0] = 1; g.etype[0] = 0; g.ex[0] = 200; g.ey[0] = 120; g.edet[0] = 0;
         g.espawn[0] = 0; g.ehp[0] = 20;
-        g.px[0] = 40; g.py[0] = 100;
+        g.px[0] = 200; g.py[0] = 384;
 
-        for (f = 0; f < 400 && escaped_at < 0; f = f + 1) begin
+        for (f = 0; f < 500 && escaped_at < 0; f = f + 1) begin
             g.pinv[0] = 63;                                // keep the player alive
-            // the player strafes up and down, so the slime keeps sliding along the
-            // wall instead of standing still -- it must still find the way around
-            g.py[0] = ((f % 80) < 40) ? 160 - 2 * (f % 40) : 80 + 2 * (f % 40);
+            // the player strafes left and right below the island, so the enemy
+            // keeps sliding along the tables -- it must still find the way round
+            g.px[0] = ((f % 120) < 60) ? 160 + 2 * (f % 60) : 280 - 2 * (f % 60);
             frame;
-            if (g.ex[0] < 150) escaped_at = f;             // got past the wall to the left
+            if (g.ey[0] > 352) escaped_at = f;             // got round the island
         end
-        if (escaped_at >= 0) $display("PASS  slime got around the crates after %0d frames", escaped_at);
-        else                 $display("FAIL  slime is still stuck behind the crates");
+        if (escaped_at >= 0) $display("PASS  resistor got around the table island after %0d frames", escaped_at);
+        else                 $display("FAIL  resistor is still stuck behind the tables (at %0d,%0d)", g.ex[0], g.ey[0]);
         if (escaped_at >= 0) $display("ALL CHECKS PASSED");
         $finish;
     end

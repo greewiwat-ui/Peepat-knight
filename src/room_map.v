@@ -12,14 +12,14 @@
 // in the centre of the room (chest / shrine / portal / boss spot) or in front
 // of a doorway, so every layout can always be crossed.
 //
-// Picture rooms (pic = 1 classroom, 2 lecture hall): the room is a drawn picture
+// Picture rooms (pic = 1 classroom, 2 lecture hall, 3 meeting room): the room is a drawn picture
 // (see bg_rom.v). Solid areas come from rooms_layout, in 8 x 8 px cells, so the
 // two sub-tile bits sx, sy (bit 3 of the pixel position) are needed too.
 // A picture room has one doorway, S, at tiles (19,29),(20,29).
 //
 // kind: 0 floor, 1 wall, 2 crate, 3 door locked, 4 door open
 module room_map (
-    input  wire [1:0] pic,       // 0 = tile room, 1-2 = picture room
+    input  wire [1:0] pic,       // 0 = tile room (unused now), 1-3 = picture room
     input  wire [2:0] tpl,
     input  wire [7:0] door_state,
     input  wire [5:0] tx,        // 0..39

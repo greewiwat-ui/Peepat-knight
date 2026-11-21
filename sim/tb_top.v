@@ -121,16 +121,19 @@ module tb_top;
         end else if ($test$plusargs("boss")) begin
             // ---------- boss, chest and portal test ----------
             // Test shortcuts (hierarchical writes, not part of the game):
-            // jump to room 1-4, give the knight a level-3 fire staff and keep
-            // him invincible so the bot can finish the boss.
+            // jump to room 1-3 (the last room before the boss), give the hero a
+            // level-3 fire staff and keep him invincible so the bot can finish the boss.
             #400 rst_n = 1;
             wait_frames(3);
             btnc = 1; wait_frames(2); btnc = 0; wait_frames(40);
             @(negedge clk);
-            dut.u_game.room_idx = 3'd4; dut.u_game.door_dest = 8'hFF;
+            dut.u_game.room_idx = 3'd3; dut.u_game.door_dest = 8'hFF;
+            dut.u_game.px[0] = 10'd320; dut.u_game.py[0] = 10'd384;          // a free spot in the meeting room
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
             dut.u_game.pw1[0] = 3'd4; dut.u_game.pl1[0] = 2'd2; dut.u_game.pslot[0] = 1'b1;
             t = 0;
-            while (room != 5 && st == 1 && t < 2500) begin
+            while (room != 4 && st == 1 && t < 2500) begin
                 @(negedge clk); dut.u_game.pinv[0] = 6'd2; dut.u_game.pen[0] = 8'd200;
                 bot_step; wait_frames(1); t = t + 1;
                 if (t % 100 == 0) $display("      t=%0d room %0d clear %0d pos (%0d,%0d) doors %b enemies %b spawn_left %0d",
@@ -139,7 +142,7 @@ module tb_top;
                      dut.u_game.ealive[3], dut.u_game.ealive[2], dut.u_game.ealive[1], dut.u_game.ealive[0]},
                     dut.u_game.spawn_left);
             end
-            check(room == 5 && dut.u_game.room_type == 3, "doors after room 1-4 lead to the boss");
+            check(room == 4 && dut.u_game.room_type == 3, "doors after room 1-3 lead to the boss");
             check(dut.u_game.balive,                     "the boss appears");
             capture(frame + 60);
             t = 0;

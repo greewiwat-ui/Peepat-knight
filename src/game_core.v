@@ -45,7 +45,7 @@ module game_core (
     output reg  [2:0]  room_idx,      // 1..5 (5 = boss)
     output reg  [1:0]  room_type,     // 0 battle, 1 treasure, 2 shrine, 3 boss
     output reg  [2:0]  room_tpl,
-    output wire [1:0]  room_pic,      // 0 tile room, 1 classroom picture (1-1), 2 lecture hall picture (1-2)
+    output wire [1:0]  room_pic,      // picture: 1 classroom, 2 lecture hall, 3 meeting room
     output reg  [7:0]  door_state,    // 2 bits per side N,E,S,W: 0 sealed 1 locked 2 open
     output reg  [7:0]  door_dest,     // 2 bits per side: room type behind the door
     output reg         room_clear,
@@ -360,13 +360,12 @@ module game_core (
         end
     endfunction
 
-    // Rooms 1 and 2 of floor 1 are drawn pictures (assets/room1_classroom.png,
-    // assets/room2_lecture_hall.png); the rest are built from tiles.
-    function [1:0] pic_of(input [3:0] fl, input [2:0] ri);
-        pic_of = (fl == 4'd1 && ri == 3'd1) ? 2'd1 :
-                 (fl == 4'd1 && ri == 3'd2) ? 2'd2 : 2'd0;
-    endfunction
-    assign room_pic = pic_of(floor_n, room_idx);
+    // Every room is one of the department's rooms, drawn as a picture
+    // (1 classroom, 2 lecture hall, 3 meeting room). Each new room - the boss
+    // room too - is picked at random, never the same as the room just left.
+    // A floor is 3 rooms and then the boss.
+    reg  [1:0] room_pic_r, pic_n;
+    assign room_pic = room_pic_r;
 
     // =====================================================================
     // Shared wall checker: 3 x 3 points of the hitbox at (cx, cy).
@@ -399,7 +398,10 @@ module game_core (
     assign exp_out = exp_pts;
     // positions that wrapped below 0 or are past the screen edge are blocked too
     wire offscreen = (hx2 >= 10'd640) || (hy2 >= 10'd480) || (hx0 > hx2) || (hy0 > hy2);
-    wire blocked   = (|sol) | offscreen;
+    // the boss flies over the furniture of a picture room; it only has to stay in the room
+    wire boss_fly  = (csz == 2'd2) && (room_pic != 2'd0);
+    wire blocked   = boss_fly ? (cx < 10'd24 || cx > 10'd552 || cy < 10'd104 || cy > 10'd372)
+                              : ((|sol) | offscreen);
 
     // =====================================================================
     // Combinational helpers for the object being processed
@@ -622,7 +624,7 @@ module game_core (
     // ------------------------------------------------------------------
     // Enter a new room through the door on side exit_side of the old room
     // ------------------------------------------------------------------
-    task enter_room(input [1:0] rtype, input [1:0] exit_side, input [2:0] ridx, input [1:0] pic);
+    task enter_room(input [1:0] rtype, input [1:0] exit_side, input [2:0] ridx);
         reg [1:0] es; reg [3:0] ex_mask; reg [7:0] ds; reg [1:0] d0, d1, d2, d3;
         integer j;
         begin
@@ -636,12 +638,19 @@ module game_core (
             // exits: a random 1-3 of the three other sides
             ex_mask = {rnd[3], rnd[2], rnd[1], rnd[0]} & ~(4'b0001 << es);
             if (ex_mask == 4'b0000) ex_mask = 4'b0001 << exit_side;
-            if (pic != 2'd0) begin
-                // picture rooms: start in a free spot, the only door is at the bottom
-                if (pic == 2'd1) begin          // classroom: between the two rows of tables
+            // pick the next room at random, not the one we are in
+            pic_n = (rnd[7:6] == 2'd3) ? room_pic_r + 2'd1 : rnd[7:6] + 2'd1;
+            if (pic_n == 2'd0) pic_n = 2'd1;
+            if (pic_n == room_pic_r) pic_n = (room_pic_r == 2'd3) ? 2'd1 : room_pic_r + 2'd1;
+            room_pic_r <= pic_n;
+            begin
+                // start in a free spot of that room; its only door is at the bottom
+                if (pic_n == 2'd1) begin          // classroom: between the two rows of tables
                     px[0] <= 10'd288; py[0] <= 10'd264; px[1] <= 10'd336; py[1] <= 10'd264;
-                end else begin                  // lecture hall: centre aisle, behind the benches
+                end else if (pic_n == 2'd2) begin // lecture hall: centre aisle, behind the benches
                     px[0] <= 10'd288; py[0] <= 10'd376; px[1] <= 10'd328; py[1] <= 10'd376;
+                end else begin                  // meeting room: in front of the tables
+                    px[0] <= 10'd288; py[0] <= 10'd384; px[1] <= 10'd328; py[1] <= 10'd384;
                 end
                 ex_mask = 4'b0100;
             end
@@ -651,7 +660,7 @@ module game_core (
             d1 = (rnd[11:10] == 2'd3) ? RT_SHRINE : (rnd[11:10] == 2'd2) ? RT_TREASURE : RT_BATTLE;
             d2 = (rnd[13:12] == 2'd3) ? RT_SHRINE : (rnd[13:12] == 2'd2) ? RT_TREASURE : RT_BATTLE;
             d3 = (rnd[15:14] == 2'd3) ? RT_SHRINE : (rnd[15:14] == 2'd2) ? RT_TREASURE : RT_BATTLE;
-            if (ridx >= 3'd4) begin d0 = RT_BOSS; d1 = RT_BOSS; d2 = RT_BOSS; d3 = RT_BOSS; end
+            if (ridx >= 3'd3) begin d0 = RT_BOSS; d1 = RT_BOSS; d2 = RT_BOSS; d3 = RT_BOSS; end   // 3 rooms, then the boss
             door_dest <= {d3, d2, d1, d0};
             // battle and boss rooms lock their exits until cleared
             for (j = 0; j < 4; j = j + 1)
@@ -688,7 +697,7 @@ module game_core (
                 end
                 default: begin                       // boss
                     room_clear <= 1'b0; spawn_left <= 0; waves_left <= 0;
-                    balive <= 1'b1; bx_b <= 10'd288; by_b <= 10'd96;
+                    balive <= 1'b1; bx_b <= 10'd288; by_b <= 10'd112;
                     bmax   <= (floor_n >= 4'd4) ? 8'd255 : 8'd150 + {floor_n[1:0] - 2'd1, 5'b0} + {floor_n[1:0] - 2'd1, 3'b0};
                     bhp    <= (floor_n >= 4'd4) ? 8'd255 : 8'd150 + {floor_n[1:0] - 2'd1, 5'b0} + {floor_n[1:0] - 2'd1, 3'b0};
                     bintro <= 7'd100; bpat <= 0; btim <= 8'd30; bcnt <= 0; bang <= 0; bflash <= 0;
@@ -743,7 +752,7 @@ module game_core (
             two_p <= 0; floor_n <= 4'd1; room_idx <= 3'd1; room_type <= RT_BATTLE; room_tpl <= 0;
             door_state <= 0; door_dest <= 0; room_clear <= 0;
             banner_t <= 0; banner_kind <= 0; banner_arg <= 0; flash_t <= 0; shake_t <= 0;
-            score <= 0; hiscore <= 0; frame_cnt <= 0; pend <= 0; start_prev <= 1'b1; exp_pts <= 0;
+            score <= 0; hiscore <= 0; frame_cnt <= 0; pend <= 0; start_prev <= 1'b1; exp_pts <= 0; room_pic_r <= 2'd1;
             waves_left <= 0; spawn_left <= 0; spawn_tries <= 0; spawn_wait <= 0;
             pend_chest <= 0; pend_portal <= 0; pend_shrine <= 0; next_floor_req <= 0;
             cx <= 0; cy <= 0; csz <= 0; tvy <= 0; nbx <= 0; nby <= 0;
@@ -803,7 +812,7 @@ module game_core (
                         pform[i] <= 0; ptr[i] <= 0;
                     end
                     next_floor_req <= 1'b0;
-                    enter_room(RT_BATTLE, 2'd1, 3'd1, 2'd1);
+                    enter_room(RT_BATTLE, 2'd1, 3'd1);
                     ev_start <= 1'b1;
                 end
                 ST_PLAY: if (!pause) begin
@@ -849,7 +858,7 @@ module game_core (
                             // capacitors and the odd Nexys A7 board as the floors go on
                             if (floor_n == 4'd1 && room_idx <= 3'd2) ntype = (m3 >= 3'd5) ? 3'd3 : 3'd0;
                             else if (floor_n == 4'd1) ntype = (m3 <= 3'd2) ? 3'd0 : (m3 <= 3'd4) ? 3'd3 :
-                                                              (m3 <= 3'd6 || room_idx < 3'd4) ? 3'd1 : 3'd4;
+                                                              (m3 <= 3'd6 || room_idx < 3'd3) ? 3'd1 : 3'd4;
                             else if (floor_n == 4'd2) ntype = (m3 <= 3'd1) ? 3'd0 : (m3 <= 3'd3) ? 3'd1 :
                                                               (m3 == 3'd4) ? 3'd3 : (m3 <= 3'd6) ? 3'd2 : 3'd4;
                             else                      ntype = (m3 == 3'd7) ? 3'd4 : {1'b0, m3[2:1]};
@@ -1357,7 +1366,7 @@ module game_core (
                             floor_n <= (floor_n == 4'd9) ? 4'd9 : floor_n + 1'b1;
                             for (i = 0; i < 2; i = i + 1)
                                 if (two_p && !palive[i]) begin palive[i] <= 1'b1; php[i] <= 3'd2; end
-                            enter_room(RT_BATTLE, 2'd1, 3'd1, 2'd0);
+                            enter_room(RT_BATTLE, 2'd1, 3'd1);
                             flash_t <= 4'd8;
                             ev_power <= 1'b1;
                             ph <= PH_IDLE;
@@ -1394,7 +1403,7 @@ module game_core (
                                     else if (door_state[7:6] == 2'd2 && px[i] <= 10'd2)   begin go_v = 1'b1; go_side = 2'd3; end
                                 end
                             if (go_v) begin
-                                enter_room(door_dest[2*go_side +: 2], go_side, room_idx + 1'b1, pic_of(floor_n, room_idx + 1'b1));
+                                enter_room(door_dest[2*go_side +: 2], go_side, room_idx + 1'b1);
                                 // a fallen partner returns in the next room
                                 if (two_p && !palive[0]) begin palive[0] <= 1'b1; php[0] <= 3'd2; end
                                 if (two_p && !palive[1]) begin palive[1] <= 1'b1; php[1] <= 3'd2; end
@@ -1413,7 +1422,10 @@ module game_core (
                             push_burst(10'd320, (room_type == RT_BOSS || room_pic != 2'd0) ? 10'd296 : 10'd240, 2'd3, 4'd1, 4'd6);
                         end else if (pend_portal && has_i) begin
                             pend_portal <= 1'b0;
-                            ix[free_i] <= 10'd304; iy[free_i] <= 10'd150; itype[free_i] <= IT_PORTAL;
+                            // in open floor of each room: classroom middle, lecture hall aisle, meeting room top strip
+                            ix[free_i] <= 10'd304;
+                            iy[free_i] <= (room_pic == 2'd1) ? 10'd240 : (room_pic == 2'd3) ? 10'd120 : 10'd150;
+                            itype[free_i] <= IT_PORTAL;
                             idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
                         end else
                             ph <= PH_IDLE;
