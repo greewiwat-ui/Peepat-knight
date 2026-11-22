@@ -60,6 +60,33 @@ module tb_top;
         if (fd != 0) $fdisplay(fd, "%0d %0d %h%h%h", hs, vs, r, g, b);
     end
 
+    // ---------------- gameplay recorder (+record) ----------------
+    // Every 2nd frame is written as raw RGB24 to sim/out/rec.rgb (640x480), and the
+    // speaker (PWM duty) as 16-bit samples at 25 MHz / 525 = 47619 Hz to sim/out/rec.pcm,
+    // so 30-ish fps video and sound stay in sync (VGA runs at 59.52 frames/s).
+    integer rec_fd = 0, aud_fd = 0, rec_line = -1, rec_pix = 0, rec_fr = 0, aud_n = 0, aud_hi = 0, aud_s;
+    reg     rec_on = 0, rec_arm = 0, rec_hp = 1, rec_vp = 1;
+    always @(posedge clk) begin
+        if (rec_on) begin
+            // same placement as vga_to_png.py: after the VSYNC pulse, line starts are
+            // HSYNC rising edges; skip 32 of them, then 48 pixels into each line
+            if (rec_vp && !vs) begin rec_arm = 0; rec_line = -1; rec_fr = rec_fr + 1; end
+            else if (vs && !rec_arm) rec_arm = 1;
+            else if (rec_arm && hs && !rec_hp) begin rec_line = rec_line + 1; rec_pix = 0; end
+            else rec_pix = rec_pix + 1;
+            if (rec_fr[0] == 0 && rec_fr > 0 && rec_line >= 32 && rec_line < 32 + 480 && rec_pix >= 48 && rec_pix < 48 + 640)
+                $fwrite(rec_fd, "%c%c%c", {r, r}, {g, g}, {b, b});
+            aud_hi = aud_hi + (dut.u_audio.out_high ? 1 : 0);
+            aud_n  = aud_n + 1;
+            if (aud_n == 525) begin
+                aud_s = (aud_hi * 20000) / 525 - 10000;
+                $fwrite(aud_fd, "%c%c", aud_s[7:0], aud_s[15:8]);
+                aud_n = 0; aud_hi = 0;
+            end
+        end
+        rec_hp = hs; rec_vp = vs;
+    end
+
     task wait_frames(input integer n);
         integer target;
         begin
@@ -78,6 +105,24 @@ module tb_top;
 
     `include "bot.vh"
 
+    // P2 for the recording: shoot while enemies are around, keep near P1
+    integer rec_n, p2x, p2y, p2tx, p2ty, p2t = 0;
+    reg [6:0] p2c = 0;
+    task p2_step;
+        begin
+            p2t = p2t + 1;
+            p2x = dut.u_game.px[1]; p2y = dut.u_game.py[1];
+            p2tx = dut.u_game.px[0] + (((p2t % 200) < 100) ? -56 : 56);
+            p2ty = dut.u_game.py[0] + (((p2t % 140) < 70) ? -24 : 24);
+            p2c = 0;
+            p2c[4] = !dut.u_game.room_clear;                  // fire
+            p2c[3] = p2tx > p2x + 6; p2c[2] = p2tx < p2x - 6;  // right / left
+            p2c[1] = p2ty > p2y + 6; p2c[0] = p2ty < p2y - 6;  // down / up
+            force dut.kb_p2 = p2c;
+        end
+    endtask
+
+
     wire [1:0]  st    = dut.u_game.state;
     wire [15:0] score = dut.u_game.score;
     wire [2:0]  room  = dut.u_game.room_idx;
@@ -88,7 +133,28 @@ module tb_top;
         $display("Peepat Knight system simulation");
         sw[1] = 1;                           // auto-aim on
 
-        if ($test$plusargs("twoplayer")) begin
+        if ($test$plusargs("record")) begin
+            // 2-player gameplay video: P1 = the usual bot, P2 = a simple bot that
+            // shoots and stays near P1. Run: Vtb_top +record [+frames=N]
+            if (!$value$plusargs("frames=%d", rec_n)) rec_n = 1300;
+            sw[0] = 1;
+            rec_fd = $fopen("sim/out/rec.rgb", "wb"); aud_fd = $fopen("sim/out/rec.pcm", "wb");
+            #400 rst_n = 1;
+            wait_frames(2);
+            rec_on = 1;
+            wait_frames(90);                                   // title screen
+            btnc = 1; wait_frames(3); btnc = 0;
+            capture(frame + 20);
+            t = 0;
+            while (t < rec_n) begin
+                bot_step; p2_step;
+                wait_frames(1); t = t + 1;
+                if (t % 100 == 0) $display("  frame %0d / %0d  room %0d pic %0d  exp %0d/%0d  score %h", t, rec_n,
+                                           room, dut.u_game.room_pic, dut.u_game.exp_p0, dut.u_game.exp_p1, score);
+                if (st == 2) begin wait_frames(120); t = rec_n; end   // game over: show it, then stop
+            end
+            rec_on = 0; $fclose(rec_fd); $fclose(aud_fd);
+        end else if ($test$plusargs("twoplayer")) begin
             sw[0] = 1;
             #400 rst_n = 1;
             wait_frames(3);

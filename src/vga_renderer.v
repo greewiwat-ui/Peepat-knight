@@ -233,14 +233,15 @@ module vga_renderer (
     reg        c1_face, c2_face; reg [2:0] c1_fs, c2_fs; reg [3:0] c1_fpx, c2_fpx;
     // each hero's head is a pixelated photo of that player (face_rom): 32x32, drawn from 16 px
     // above the hero's box so the big head sits on the small body (rows 16-31)
-    // which face each hero shows: P1 0 (1 while levelling up);
+    // which face each hero shows: P1 0 at LV1, 6 at LV2, 7 at LV3 (1 while levelling up);
     // P2 2 at LV1, 4 at LV2, 5 at LV3 (3 while levelling up)
-    wire [2:0] fsel0 = p_tr_flat[0] ? 3'd1 : 3'd0;
+    wire [2:0] fsel0 = p_tr_flat[0] ? 3'd1 :
+                       (p_form_flat[2:0] == 3'd2) ? 3'd7 : (p_form_flat[2:0] == 3'd1) ? 3'd6 : 3'd0;
     wire [2:0] fsel1 = p_tr_flat[1] ? 3'd3 :
                        (p_form_flat[5:3] == 3'd2) ? 3'd5 : (p_form_flat[5:3] == 3'd1) ? 3'd4 : 3'd2;
     // P2's LV2 / LV3 photos sit 3 px lower so the chin rests on the collar
     wire [9:0] fy0 = wy - p_y_flat[9:0]   + 10'd16, fx0 = wx - p_x_flat[9:0];
-    wire [9:0] fy1 = wy - p_y_flat[19:10] + ((fsel1 >= 3'd4) ? 10'd13 : 10'd16), fx1 = wx - p_x_flat[19:10];
+    wire [9:0] fy1 = wy - p_y_flat[19:10] + ((fsel1 == 3'd4 || fsel1 == 3'd5) ? 10'd13 : 10'd16), fx1 = wx - p_x_flat[19:10];
     wire [4:0] fxm0 = p_left_flat[0] ? 5'd31 - fx0[4:0] : fx0[4:0];
     wire [4:0] fxm1 = p_left_flat[1] ? 5'd31 - fx1[4:0] : fx1[4:0];
     wire [3:0] fpx0, fpx1;
@@ -713,8 +714,8 @@ module vga_renderer (
     reg       t1_face; reg [2:0] t1_fs; reg [3:0] t1_fpx;
     wire [9:0] t_fx = x - 10'd96;
     wire [3:0] tfpx;
-    // the middle hero of the parade wears P2's face
-    wire [2:0] t_fs = (t_fx[6:5] == 2'd1) ? 3'd4 : 3'd0;
+    // parade: P1 at LV1, P2 at LV2, P1 at LV3 (each with that level's face)
+    wire [2:0] t_fs = (t_fx[6:5] == 2'd1) ? 3'd4 : (t_fx[6:5] == 2'd2) ? 3'd7 : 3'd0;
     wire [9:0] t_fy = y - ((t_fs == 3'd4) ? 10'd149 : 10'd152);   // P2's LV2 face 3 px lower, as in the game
     face_rom u_face_t (.face(t_fs), .row(t_fy[4:0]), .col(t_fx[4:0]), .px(tfpx));
     reg [9:0] tdx, tdy, t1y;
