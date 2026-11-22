@@ -118,6 +118,11 @@ module tb_top;
             check(shots > 0, "P1 fires with ENTER");
             capture(frame + 40);
             wait_frames(42);
+            // team level-up: both heroes switch to their level-up faces and the shop jacket
+            @(negedge clk); dut.u_game.exp_pts = 8'd12;
+            capture(frame + 12);
+            wait_frames(14);
+            check(dut.u_game.pform[0] == 1 && dut.u_game.pform[1] == 1, "both heroes reach LV2 together");
         end else if ($test$plusargs("boss")) begin
             // ---------- boss, chest and portal test ----------
             // Test shortcuts (hierarchical writes, not part of the game):
