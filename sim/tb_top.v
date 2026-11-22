@@ -123,6 +123,13 @@ module tb_top;
             capture(frame + 12);
             wait_frames(14);
             check(dut.u_game.pform[0] == 1 && dut.u_game.pform[1] == 0, "P1 levels up alone, P2 stays LV1");
+            // P2's own face for each level: LV2 (frame 330) and LV3 (frame 420)
+            @(negedge clk); dut.u_game.exp_p1 = 8'd12; dut.u_game.php[0] = 6; dut.u_game.php[1] = 6;
+            wait_frames(70);  capture(frame + 16); wait_frames(18);
+            check(dut.u_game.pform[1] == 1, "P2 reaches LV2 (his LV2 face)");
+            @(negedge clk); dut.u_game.exp_p1 = 8'd60; dut.u_game.php[0] = 6; dut.u_game.php[1] = 6;
+            wait_frames(70);  capture(frame + 16); wait_frames(18);
+            check(dut.u_game.pform[1] == 2, "P2 reaches LV3 (his LV3 face)");
         end else if ($test$plusargs("boss")) begin
             // ---------- boss, chest and portal test ----------
             // Test shortcuts (hierarchical writes, not part of the game):
