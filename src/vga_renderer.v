@@ -233,9 +233,8 @@ module vga_renderer (
     reg        c1_face, c2_face; reg [2:0] c1_fs, c2_fs; reg [3:0] c1_fpx, c2_fpx;
     // each hero's head is a pixelated photo of that player (face_rom): 32x32, drawn from 16 px
     // above the hero's box so the big head sits on the small body (rows 16-31)
-    // the face sits 14 px above the hero's box, so the chin overlaps the collar by 2 rows
-    wire [9:0] fy0 = wy - p_y_flat[9:0]   + 10'd14, fx0 = wx - p_x_flat[9:0];
-    wire [9:0] fy1 = wy - p_y_flat[19:10] + 10'd14, fx1 = wx - p_x_flat[19:10];
+    wire [9:0] fy0 = wy - p_y_flat[9:0]   + 10'd16, fx0 = wx - p_x_flat[9:0];
+    wire [9:0] fy1 = wy - p_y_flat[19:10] + 10'd16, fx1 = wx - p_x_flat[19:10];
     wire [4:0] fxm0 = p_left_flat[0] ? 5'd31 - fx0[4:0] : fx0[4:0];
     wire [4:0] fxm1 = p_left_flat[1] ? 5'd31 - fx1[4:0] : fx1[4:0];
     wire [3:0] fpx0, fpx1;
@@ -711,7 +710,7 @@ module vga_renderer (
     // ---------------- title screen decorations (use the character ports) ----------------
     reg       t1_hit, t2_hit; reg [5:0] t1_id, t2_id; reg [3:0] t1_row, t1_col, t2_row, t2_col; reg [2:0] t1_main, t2_main;
     reg       t1_face; reg [2:0] t1_fs; reg [3:0] t1_fpx;
-    wire [9:0] t_fy = y - 10'd154, t_fx = x - 10'd96;   // chin overlaps the collar like in the game
+    wire [9:0] t_fy = y - 10'd152, t_fx = x - 10'd96;
     wire [3:0] tfpx;
     // the middle hero of the parade wears P2's face
     wire [2:0] t_fs = (t_fx[6:5] == 2'd1) ? 3'd4 : 3'd0;
@@ -722,11 +721,11 @@ module vga_renderer (
         t1_face = 0; t1_fs = 0; t1_fpx = 0;
         tdx = x - 10'd96;
         t1y = y - 10'd152;
-        if (y >= 10'd150 && y < 10'd200 && x >= 10'd96 && x < 10'd192) begin
+        if (y >= 10'd152 && y < 10'd200 && x >= 10'd96 && x < 10'd192) begin
             // the hero in his three outfits: face photo on top, chibi body below
-            if (t_fy < 10'd32 && tfpx != 4'd0) begin
+            if (t1y < 10'd32 && tfpx != 4'd0) begin
                 t1_hit = 1; t1_face = 1; t1_fs = t_fs; t1_fpx = tfpx;
-            end else if (t1y >= 10'd32 && t1y < 10'd48) begin
+            end else if (t1y >= 10'd32) begin
                 t1_hit = 1; t1_row = t1y[3:0]; t1_col = tdx[3:0];
                 t1_id  = 6'd45 + {2'b0, tdx[6:5], 2'b0} + {4'b0, frame_cnt[4], 1'b0} + {5'b0, tdx[4]};
                 t1_main = (tdx[6:5] == 2'd2) ? 3'd5 : {1'b0, tdx[6:5]};
