@@ -84,7 +84,7 @@ def body(outfit, frame):
         rect(g, 21, top + 1, 21, top + 8, "g")                                  # shade
         rect(g, 8, top, 9, top + 4, "W"); rect(g, 22, top, 23, top + 4, "W")    # short sleeves
         rect(g, 8, top + 5, 9, top + 6, "s"); rect(g, 22, top + 5, 23, top + 6, "s")  # hands
-        rect(g, 15, top, 16, top + 6, "M"); rect(g, 14, top + 4, 17, top + 6, "M")    # tie
+        rect(g, 15, top + 2, 16, top + 6, "M"); rect(g, 14, top + 4, 17, top + 6, "M")  # tie
         put(g, 15, top + 7, "m"); put(g, 16, top + 7, "m")
         rect(g, 10, top + 9, 21, top + 9, "k"); put(g, 15, top + 9, "y"); put(g, 16, top + 9, "y")  # belt
         legs, y0 = "G", top + 10
@@ -110,6 +110,8 @@ def body(outfit, frame):
         for yy in (top + 2, top + 5, top + 8):                                  # buttons
             put(g, 15, yy, "y"); put(g, 16, yy, "y")
         legs, y0 = "W", 30
+    # neck in shadow under the chin (the photo head overlaps the top row)
+    rect(g, 14, top, 17, top + 1, "b"); put(g, 15, top + 2, "b"); put(g, 16, top + 2, "b")
     # legs and shoes, two walking frames
     lx = (11, 17) if frame == 0 else (10, 18)
     for i, x in enumerate(lx):
