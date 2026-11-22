@@ -1,7 +1,7 @@
 // tb_levels: checks the EXP / level system in game_core.
 //
-// The team earns EXP for kills (resistor/LED 1, op-amp 2, capacitor 3,
-// Nexys A7 5, boss 15) and both heroes change outfit together:
+// Each player earns his own EXP for the kills his shots make (resistor/LED 1,
+// op-amp 2, capacitor 3, Nexys A7 5, boss 15) and changes outfit on his own:
 //   LV1 student uniform -> LV2 shop jacket at 12 EXP -> LV3 graduation gown at 60 EXP
 // A level-up shows the LEVEL UP banner, flashes the screen, refills HP and
 // energy and gives a short invincibility. LV2 adds damage; LV3 adds more,
@@ -13,10 +13,10 @@
 module tb_levels;
     reg clk = 0; always #20 clk = ~clk;
     reg rst = 1, tick = 0, start = 0;
-    reg [6:0] p1 = 0;
+    reg [6:0] p1 = 0, p2 = 0;
     wire [15:0] rnd;
     lfsr l (.clk(clk), .rst(rst), .q(rnd));
-    game_core g (.clk(clk), .rst(rst), .frame_tick(tick), .p1_cmd(p1), .p2_cmd(7'd0),
+    game_core g (.clk(clk), .rst(rst), .frame_tick(tick), .p1_cmd(p1), .p2_cmd(p2),
                  .start_btn(start), .two_player_sw(1'b1), .auto_aim(1'b1), .pause(1'b0), .rnd(rnd));
 
     task frame; begin @(negedge clk) tick = 1; @(negedge clk) tick = 0; repeat (6000) @(posedge clk); end endtask
@@ -26,25 +26,26 @@ module tb_levels;
     task check(input cond, input [8*56-1:0] msg);
         begin
             if (cond) $display("PASS  %0s", msg);
-            else begin $display("FAIL  %0s (exp %0d, outfits %0d/%0d)", msg, g.exp_pts, g.pform[0], g.pform[1]); fails = fails + 1; end
+            else begin $display("FAIL  %0s (exp %0d/%0d, outfits %0d/%0d)", msg, g.exp_p0, g.exp_p1, g.pform[0], g.pform[1]); fails = fails + 1; end
         end
     endtask
 
-    // put a 1-HP enemy of type t beside the hero and shoot until it is gone
-    task kill(input [2:0] t);
+    // put a 1-HP enemy of type t beside hero `who` and let him shoot until it is gone
+    task kill_by(input who, input [2:0] t);
         integer n;
         begin
             @(negedge clk);
             g.ealive[0] = 1; g.espawn[0] = 0; g.etype[0] = t; g.ehp[0] = 1;
-            g.ex[0] = g.px[0] + 10'd70; g.ey[0] = g.py[0];
-            g.pen[0] = 8'd200;
+            g.ex[0] = g.px[who] + 10'd70; g.ey[0] = g.py[who];
+            g.pen[who] = 8'd200;
             n = 0;
-            p1 = 7'b0010000;
+            if (who) p2 = 7'b0010000; else p1 = 7'b0010000;
             while (g.ealive[0] && n < 60) begin frame; n = n + 1; end
-            p1 = 0;
+            p1 = 0; p2 = 0;
             frames(2);
         end
     endtask
+    task kill(input [2:0] t); kill_by(1'b0, t); endtask
 
     integer cd, e1, e2, hp;
     initial begin
@@ -53,28 +54,39 @@ module tb_levels;
         @(negedge clk); for (cd = 0; cd < 8; cd = cd + 1) g.ealive[cd] = 0;   // a quiet room
         g.spawn_left = 0; g.waves_left = 0;
         frames(2);
-        check(g.exp_pts == 0 && g.pform[0] == 0 && g.pform[1] == 0, "both start at LV1 in the student uniform");
+        check(g.exp_p0 == 0 && g.exp_p1 == 0 && g.pform[0] == 0 && g.pform[1] == 0, "both start at LV1 in the student uniform");
 
-        kill(3'd0);  check(g.exp_pts == 1,  "resistor gives 1 EXP");
-        kill(3'd1);  check(g.exp_pts == 3,  "op-amp gives 2 EXP");
-        kill(3'd2);  check(g.exp_pts == 6,  "capacitor gives 3 EXP");
-        kill(3'd4);  check(g.exp_pts == 11, "Nexys A7 gives 5 EXP");
+        kill(3'd0);  check(g.exp_p0 == 1,  "resistor gives 1 EXP");
+        kill(3'd1);  check(g.exp_p0 == 3,  "op-amp gives 2 EXP");
+        kill(3'd2);  check(g.exp_p0 == 6,  "capacitor gives 3 EXP");
+        kill(3'd4);  check(g.exp_p0 == 11, "Nexys A7 gives 5 EXP");
         check(g.pform[0] == 0,              "still LV1 at 11 EXP");
+        check(g.exp_p1 == 0,                "P1's kills give P2 nothing");
 
         @(negedge clk); g.php[0] = 2;
         kill(3'd3);                                             // LED: 12 EXP
-        check(g.exp_pts == 12,                                  "LED gives 1 EXP");
-        check(g.pform[0] == 1 && g.pform[1] == 1,               "12 EXP: both heroes reach LV2 (shop jacket)");
-        check(g.banner_kind == 8 && g.banner_arg == 1,          "LEVEL UP banner: LV2 SHOP SHIRT");
+        check(g.exp_p0 == 12,                                   "LED gives 1 EXP");
+        check(g.pform[0] == 1,                                  "12 EXP: P1 reaches LV2 (shop jacket)");
+        check(g.pform[1] == 0,                                  "P2 stays LV1 (levels are per player)");
+        check(g.banner_kind == 8 && g.banner_arg == 1 && g.banner_t != 0,         "LEVEL UP banner: P1 LV2 SHOP SHIRT");
         check(g.php[0] == 6 && g.pen[0] == 200,                 "level-up refills HP and energy");
         check(g.flash_t != 0 || g.ptr[0] != 0,                  "screen flash + level-up time");
         check(!g.hurtable0,                                     "invincible while levelling up");
         frames(70);
         check(g.hurtable0,                                      "vulnerable again afterwards");
 
-        @(negedge clk); g.exp_pts = 8'd59;
+        // P2 earns his own EXP with his own shots
+        kill_by(1'b1, 3'd2);
+        check(g.exp_p1 == 3 && g.exp_p0 == 12,                  "P2's kill goes to P2 only");
+        @(negedge clk); g.exp_p1 = 8'd11;
+        kill_by(1'b1, 3'd0);
+        check(g.pform[1] == 1 && g.pform[0] == 1,               "P2 reaches LV2 on his own");
+        check(g.banner_kind == 8 && g.banner_arg == 5'b01001,   "LEVEL UP banner names P2");
+        frames(70);
+
+        @(negedge clk); g.exp_p0 = 8'd59;
         kill(3'd0);
-        check(g.pform[0] == 2 && g.pform[1] == 2,               "60 EXP: both heroes reach LV3 (graduation gown)");
+        check(g.pform[0] == 2 && g.pform[1] == 1,               "60 EXP: P1 reaches LV3 (graduation gown), P2 still LV2");
         check(g.banner_arg == 2,                                "LEVEL UP banner: LV3 GRADUATE");
         frames(70);
 
@@ -95,9 +107,9 @@ module tb_levels;
         check(g.pfcd[0] != 0 && e2 >= 99 && e2 <= 100,         "LV3: half energy per shot");
 
         // EXP never wraps past 255
-        @(negedge clk); g.exp_pts = 8'd252;
+        @(negedge clk); g.exp_p0 = 8'd252;
         kill(3'd4);
-        check(g.exp_pts == 255,                                 "EXP stops at 255");
+        check(g.exp_p0 == 255,                                 "EXP stops at 255");
 
         if (fails == 0) $display("ALL CHECKS PASSED");
         else            $display("%0d CHECK(S) FAILED", fails);

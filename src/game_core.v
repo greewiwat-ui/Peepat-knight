@@ -73,7 +73,7 @@ module game_core (
     output wire [5:0]  p_wpn2_flat,    // the other weapon slot
     output wire [1:0]  p_muz_flat,     // muzzle flash
     output wire [5:0]  p_form_flat,    // 2 x 3 bits: outfit 0 student, 1 shop jacket, 2 graduation gown
-    output wire [7:0]  exp_out,        // team EXP (0..255)
+    output wire [15:0] exp_out,        // {P2 EXP, P1 EXP} (0..255 each)
     output wire [1:0]  p_tr_flat,      // transforming right now
     // ---- enemies ----
     output wire [79:0] e_x_flat, e_y_flat,
@@ -148,8 +148,9 @@ module game_core (
     reg       pswp [0:1];       // swap button last frame
     reg [2:0] pform [0:1];      // current form
     reg [5:0] ptr [0:1];        // level-up animation frames left (invincible)
-    reg [7:0] exp_pts;          // team EXP
-    reg [5:0] add_xp;
+    reg [7:0] exp_p0, exp_p1;   // each hero's own EXP (from his own kills)
+    reg [5:0] add_xp0, add_xp1;
+    reg       xp_own;           // who fired the fireball that is exploding
     // enemies
     reg [9:0] ex [0:NE-1];  reg [9:0] ey [0:NE-1];
     // enemies are circuit components:
@@ -337,6 +338,10 @@ module game_core (
     //   resistor / LED 1, op-amp 2, capacitor 3, Nexys A7 5, boss 15 EXP
     //   LV1 student uniform -> LV2 shop jacket at 12 EXP -> LV3 graduation gown at 60 EXP
     localparam [7:0] EXP_LV2 = 8'd12, EXP_LV3 = 8'd60;
+    // EXP for a kill: resistor/LED 1, op-amp 2, capacitor 3, Nexys A7 5
+    function [5:0] xp_of(input [2:0] t);
+        xp_of = (t == 3'd4) ? 6'd5 : (t == 3'd2) ? 6'd3 : (t == 3'd1) ? 6'd2 : 6'd1;
+    endfunction
     function [2:0] level_of(input [7:0] e);
         level_of = (e >= EXP_LV3) ? 3'd2 : (e >= EXP_LV2) ? 3'd1 : 3'd0;
     endfunction
@@ -397,7 +402,7 @@ module game_core (
             end
         end
     endgenerate
-    assign exp_out = exp_pts;
+    assign exp_out = {exp_p1, exp_p0};
     // positions that wrapped below 0 or are past the screen edge are blocked too
     wire offscreen = (hx2 >= 10'd640) || (hy2 >= 10'd480) || (hx0 > hx2) || (hy0 > hy2);
     // the boss flies over the furniture of a picture room; it only has to stay in the room
@@ -413,7 +418,7 @@ module game_core (
     wire [2:0] cur_w   = pslot[cur_p] ? pw1[cur_p] : pw0[cur_p];
     wire [1:0] cur_lv  = pslot[cur_p] ? pl1[cur_p] : pl0[cur_p];
     wire [2:0] cur_f   = pform[cur_p];
-    wire [2:0] new_f   = level_of(exp_pts);
+    wire [2:0] new_f   = level_of(cur_p ? exp_p1 : exp_p0);
     wire [7:0] cur_cost = (cur_f == 3'd2) ? {1'b0, w_cost(cur_w) >> 1} : w_cost(cur_w);
 
     // nearest target (live enemy or boss) to the current knight, for auto-aim
@@ -581,14 +586,15 @@ module game_core (
     endtask
 
     // hurt enemy e by d (one enemy per clock): kill, score, drops, sparks
-    task hurt_enemy(input [2:0] e, input [4:0] d);
+    task hurt_enemy(input [2:0] e, input [4:0] d, input who);   // who: the player who hit it
         begin
             eflash[e] <= 3'd4;
             if (ehp[e] <= d) begin
                 ealive[e] <= 1'b0;
                 add_pts = add_pts + ((etype[e] == 3'd4) ? 6'd5 : (etype[e] == 3'd2) ? 6'd3 : 6'd1);
-                add_xp  = add_xp  + ((etype[e] == 3'd4) ? 6'd5 : (etype[e] == 3'd2) ? 6'd3 :
-                                     (etype[e] == 3'd1) ? 6'd2 : 6'd1);
+                // EXP goes to the player whose shot made the kill
+                if (who) add_xp1 = add_xp1 + xp_of(etype[e]);
+                else     add_xp0 = add_xp0 + xp_of(etype[e]);
                 push_burst(ex[e] + 10'd16, ey[e] + 10'd16, 2'd0,
                            (etype[e] == 3'd0) ? 4'd4 : (etype[e] == 3'd1) ? 4'd6 :
                            (etype[e] == 3'd2) ? 4'd3 : 4'd6, (etype[e] == 3'd4) ? 4'd12 : 4'd8);
@@ -606,13 +612,13 @@ module game_core (
         end
     endtask
 
-    task hurt_boss(input [4:0] d);
+    task hurt_boss(input [4:0] d, input who);
         begin
             bflash <= 3'd3;
             if (bhp <= {3'b0, d}) begin
                 bhp <= 0; balive <= 1'b0;
                 add_pts = add_pts + 6'd50;
-                add_xp  = add_xp  + 6'd15;
+                if (who) add_xp1 = add_xp1 + 6'd15; else add_xp0 = add_xp0 + 6'd15;
                 push_burst(bx_b + 10'd32, by_b + 10'd32, 2'd2, 4'd7, 4'd15);
                 shake_t <= 4'd15; flash_t <= 4'd10;
                 ev_boom <= 1'b1;
@@ -750,7 +756,7 @@ module game_core (
     always @(posedge clk) begin
         ev_start <= 1'b0; ev_shoot <= 1'b0; ev_hit <= 1'b0; ev_kill <= 1'b0; ev_hurt <= 1'b0;
         ev_clear <= 1'b0; ev_over <= 1'b0; ev_power <= 1'b0; ev_boom <= 1'b0; ev_open <= 1'b0;
-        add_pts = 6'd0; add_xp = 6'd0; hurt0 = 2'd0; hurt1 = 2'd0;
+        add_pts = 6'd0; add_xp0 = 6'd0; add_xp1 = 6'd0; hurt0 = 2'd0; hurt1 = 2'd0;
         bp_v = 1'b0; bp_x = 0; bp_y = 0; bp_kind = 0; bp_col = 0; bp_n = 0;
         fq_pop = 1'b0;
 
@@ -759,7 +765,7 @@ module game_core (
             two_p <= 0; floor_n <= 4'd1; room_idx <= 3'd1; room_type <= RT_BATTLE; room_tpl <= 0;
             door_state <= 0; door_dest <= 0; room_clear <= 0;
             banner_t <= 0; banner_kind <= 0; banner_arg <= 0; flash_t <= 0; shake_t <= 0;
-            score <= 0; hiscore <= 0; frame_cnt <= 0; pend <= 0; start_prev <= 1'b1; exp_pts <= 0; room_pic_r <= 3'd1;
+            score <= 0; hiscore <= 0; frame_cnt <= 0; pend <= 0; start_prev <= 1'b1; exp_p0 <= 0; exp_p1 <= 0; xp_own <= 0; room_pic_r <= 3'd1;
             waves_left <= 0; spawn_left <= 0; spawn_tries <= 0; spawn_wait <= 0;
             pend_chest <= 0; pend_portal <= 0; pend_shrine <= 0; next_floor_req <= 0;
             cx <= 0; cy <= 0; csz <= 0; tvy <= 0; nbx <= 0; nby <= 0;
@@ -810,7 +816,7 @@ module game_core (
                 ST_TITLE: if (start_edge) begin
                     state <= ST_PLAY;
                     two_p <= two_player_sw;
-                    score <= 0; pend <= 0; floor_n <= 4'd1; exp_pts <= 0;
+                    score <= 0; pend <= 0; floor_n <= 4'd1; exp_p0 <= 0; exp_p1 <= 0;
                     for (i = 0; i < 2; i = i + 1) begin
                         palive[i] <= (i == 0) ? 1'b1 : two_player_sw;
                         php[i] <= MAX_HP; psh[i] <= MAX_SH; pen[i] <= MAX_EN;
@@ -910,7 +916,7 @@ module game_core (
                                 ptr[cur_p]  <= 6'd60;                 // 1 s of glory (and invincibility)
                                 flash_t     <= 4'd12;
                                 shake_t     <= 4'd8;
-                                banner_kind <= 4'd8; banner_arg <= {2'b0, new_f}; banner_t <= 8'd150;
+                                banner_kind <= 4'd8; banner_arg <= {1'b0, cur_p, new_f}; banner_t <= 8'd150;   // who + new form
                                 push_burst(px[cur_p] + 10'd16, py[cur_p] + 10'd16, 2'd2, 4'd7, 4'd15);
                                 ev_power    <= 1'b1;
                             end
@@ -1015,7 +1021,7 @@ module game_core (
                             // fireball explodes: area damage to everything nearby
                             balv[idx] <= 1'b0;
                             xp_x <= nb_px + 10'd6; xp_y <= nb_py + 10'd6;
-                            xp_dmg <= bdmg[idx] + 4'd3;
+                            xp_dmg <= bdmg[idx] + 4'd3; xp_own <= bown[idx];
                             push_burst(nb_px + 10'd6, nb_py + 10'd6, 2'd1, 4'd2, 4'd10);
                             shake_t <= 4'd6;
                             ev_boom <= 1'b1;
@@ -1027,11 +1033,11 @@ module game_core (
                                 if (bkind[idx] == W_LASER) push_burst(nb_px + 10'd6, nb_py + 10'd6, 2'd0, 4'd5, 4'd3);
                             end else if (hit_any) begin
                                 if (bkind[idx] != W_LASER) balv[idx] <= 1'b0;          // laser pierces
-                                if (bkind[idx] != W_LASER || eflash[hit_e] == 0) hurt_enemy(hit_e, {1'b0, bdmg[idx]});
+                                if (bkind[idx] != W_LASER || eflash[hit_e] == 0) hurt_enemy(hit_e, {1'b0, bdmg[idx]}, bown[idx]);
                                 if (bkind[idx] == W_LASER) begin bxq[idx] <= nbx; byq[idx] <= nby; end
                             end else if (hit_boss) begin
                                 if (bkind[idx] != W_LASER) balv[idx] <= 1'b0;
-                                if (bkind[idx] != W_LASER || bflash == 0) hurt_boss({1'b0, bdmg[idx]});
+                                if (bkind[idx] != W_LASER || bflash == 0) hurt_boss({1'b0, bdmg[idx]}, bown[idx]);
                                 if (bkind[idx] == W_LASER) begin bxq[idx] <= nbx; byq[idx] <= nby; end
                             end else begin
                                 bxq[idx] <= nbx; byq[idx] <= nby;
@@ -1041,10 +1047,10 @@ module game_core (
                     end
                     default: begin                         // explosion: one target per clock
                         if (kc == 4'd8) begin
-                            if (balive && bintro == 0 && in_blast) hurt_boss({1'b0, xp_dmg});
+                            if (balive && bintro == 0 && in_blast) hurt_boss({1'b0, xp_dmg}, xp_own);
                             next_obj(NB - 1, PH_ENEMY);
                         end else begin
-                            if (ealive[kc[2:0]] && espawn[kc[2:0]] == 0 && in_blast) hurt_enemy(kc[2:0], {1'b0, xp_dmg});
+                            if (ealive[kc[2:0]] && espawn[kc[2:0]] == 0 && in_blast) hurt_enemy(kc[2:0], {1'b0, xp_dmg}, xp_own);
                             kc <= kc + 1'b1;
                         end
                     end
@@ -1489,10 +1495,10 @@ module game_core (
             if (pend != 0) begin
                 score <= bcd_inc(score);
                 pend  <= pend - 1'b1 + add_pts;
-                exp_pts <= ({1'b0, exp_pts} + add_xp > 9'd255) ? 8'd255 : exp_pts + add_xp;
             end else
                 pend  <= add_pts;
-                exp_pts <= ({1'b0, exp_pts} + add_xp > 9'd255) ? 8'd255 : exp_pts + add_xp;
+            exp_p0 <= ({1'b0, exp_p0} + add_xp0 > 9'd255) ? 8'd255 : exp_p0 + add_xp0;
+            exp_p1 <= ({1'b0, exp_p1} + add_xp1 > 9'd255) ? 8'd255 : exp_p1 + add_xp1;
         end
     end
 

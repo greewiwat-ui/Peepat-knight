@@ -50,7 +50,7 @@ module vga_renderer (
     input  wire [5:0]   p_wpn2_flat,
     input  wire [1:0]   p_muz_flat,
     input  wire [5:0]   p_form_flat,     // outfit per hero: 0 student, 1 shop jacket, 2 gown
-    input  wire [7:0]   exp_in,          // team EXP
+    input  wire [15:0]  exp_in,          // {P2 EXP, P1 EXP}
     input  wire [1:0]   p_tr_flat,
     input  wire [79:0]  e_x_flat, e_y_flat,
     input  wire [7:0]   e_alive_flat,
@@ -532,14 +532,16 @@ module vga_renderer (
     reg [9:0] hx;
     reg [7:0] en;
     // EXP bar width (0..96): LV1 0-11 EXP, LV2 12-59 EXP, LV3 from 60
-    wire [9:0] exp_w = (exp_in >= 8'd60) ? 10'd96 :
-                       (exp_in >= 8'd12) ? {1'b0, exp_in - 8'd12, 1'b0} : {exp_in[6:0], 3'b0};
+    // (each player has his own bar)
+    reg [7:0] ex_i; reg [9:0] exp_w;
     always @* begin
         hud = (y < 10'd32); hud_c = 12'h112;
         if (y == 10'd31) hud_c = 12'h446;
         for (i = 0; i < 2; i = i + 1) begin
             hx = x - (i ? 10'd200 : 10'd0);
             en = p_en_flat[8*i +: 8];
+            ex_i  = exp_in[8*i +: 8];
+            exp_w = (ex_i >= 8'd60) ? 10'd96 : (ex_i >= 8'd12) ? {1'b0, ex_i - 8'd12, 1'b0} : {ex_i[6:0], 3'b0};
             if ((i == 0 || two_p) && hx < 10'd196 && state != ST_TITLE) begin
                 // panel frame
                 if (hx >= 10'd4 && hx < 10'd136 && y >= 10'd2 && y < 10'd30) hud_c = 12'h223;
@@ -553,7 +555,7 @@ module vga_renderer (
                     hud_c = ((hx - 10'd28) < {3'b0, en[7:1]}) ? ((y == 10'd22) ? 12'hAEF : 12'h4AF) : 12'h123;
                 // EXP to the next level (gold strip under the bars; full and flashing at LV3)
                 if (hx >= 10'd28 && hx < 10'd124 && y >= 10'd29 && y < 10'd31)
-                    hud_c = ((hx - 10'd28) < exp_w) ? ((exp_in >= 8'd60 && frame_cnt[4]) ? 12'hFFA : 12'hFC3) : 12'h332;
+                    hud_c = ((hx - 10'd28) < exp_w) ? ((ex_i >= 8'd60 && frame_cnt[4]) ? 12'hFFA : 12'hFC3) : 12'h332;
                 // label dots
                 if (hx >= 10'd10 && hx < 10'd22 && y >= 10'd4 && y < 10'd10)  hud_c = 12'hE33;
                 if (hx >= 10'd10 && hx < 10'd22 && y >= 10'd13 && y < 10'd19) hud_c = 12'hBBC;
@@ -607,7 +609,7 @@ module vga_renderer (
                 if (!two_p && auto_aim && s_col >= 13 && s_col < 21) begin s_ch = sch("AUTO-AIM", 8, s_col - 13); s_color = 12'h667; end
                 if (!two_p && s_col >= 22 && s_col < 24) begin s_ch = sch("LV", 2, s_col - 22); s_color = 12'hFC3; end
                 if (!two_p && s_col == 6'd24) begin
-                    s_ch = digit((exp_in >= 8'd60) ? 4'd3 : (exp_in >= 8'd12) ? 4'd2 : 4'd1); s_color = 12'hFC3;
+                    s_ch = digit((exp_in[7:0] >= 8'd60) ? 4'd3 : (exp_in[7:0] >= 8'd12) ? 4'd2 : 4'd1); s_color = 12'hFC3;
                 end
             end
             // weapon level in the HUD
@@ -665,6 +667,9 @@ module vga_renderer (
                             3'd1:    if (s_col >= 13 && s_col < 27) s_ch = sch("LV2 SHOP SHIRT", 14, s_col - 13);
                             default: if (s_col >= 14 && s_col < 26) s_ch = sch("LV3 GRADUATE", 12, s_col - 14);
                         endcase
+                        // 2 players: say who levelled up ("P1" / "P2")
+                        if (two_p && s_col == 6'd10) s_ch = 8'h50;
+                        if (two_p && s_col == 6'd11) s_ch = digit({3'b0, banner_arg[3]} + 4'd1);
                     end
                     if (s_row == 5'd11 && s_col >= 12 && s_col < 28) begin
                         s_color = 12'hBBC;

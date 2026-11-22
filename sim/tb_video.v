@@ -77,8 +77,8 @@ module tb_video;
             for (f = 0; f < 700 && st == 1; f = f + 1) begin
                 @(negedge clk);
                 if (dut.u_game.php[0] < 3) dut.u_game.php[0] = 3'd6;
-                if (f == 120 && dut.u_game.exp_pts < 11) dut.u_game.exp_pts = 8'd11;
-                if (f == 380 && dut.u_game.exp_pts < 59) dut.u_game.exp_pts = 8'd59;
+                if (f == 120 && dut.u_game.exp_p0 < 11) dut.u_game.exp_p0 = 8'd11;
+                if (f == 380 && dut.u_game.exp_p0 < 59) dut.u_game.exp_p0 = 8'd59;
                 if (dut.u_game.room_clear && dut.u_game.spawn_left == 0 && f < 620) begin
                     // keep the fight going for the demo: summon another wave
                     dut.u_game.room_clear = 0; dut.u_game.spawn_left = 4'd5; dut.u_game.spawn_tries = 0;

@@ -118,11 +118,11 @@ module tb_top;
             check(shots > 0, "P1 fires with ENTER");
             capture(frame + 40);
             wait_frames(42);
-            // team level-up: both heroes switch to their level-up faces and the shop jacket
-            @(negedge clk); dut.u_game.exp_pts = 8'd12;
+            // separate levels: P1 has 12 EXP (LV2, level-up face + shop jacket), P2 only 7 (still LV1)
+            @(negedge clk); dut.u_game.exp_p0 = 8'd12; dut.u_game.exp_p1 = 8'd7;
             capture(frame + 12);
             wait_frames(14);
-            check(dut.u_game.pform[0] == 1 && dut.u_game.pform[1] == 1, "both heroes reach LV2 together");
+            check(dut.u_game.pform[0] == 1 && dut.u_game.pform[1] == 0, "P1 levels up alone, P2 stays LV1");
         end else if ($test$plusargs("boss")) begin
             // ---------- boss, chest and portal test ----------
             // Test shortcuts (hierarchical writes, not part of the game):
@@ -203,8 +203,8 @@ module tb_top;
             while (!dut.u_game.room_clear && st == 1 && t < 3000) begin
                 @(negedge clk); dut.u_game.php[0] = 3'd6;          // (no blinking, so the captures show him)
                 // level the hero up on the way to show all three outfits
-                if (t == 20) dut.u_game.exp_pts = 8'd12;
-                if (t == 160) dut.u_game.exp_pts = 8'd60;
+                if (t == 20) dut.u_game.exp_p0 = 8'd12;
+                if (t == 160) dut.u_game.exp_p0 = 8'd60;
                 bot_step; wait_frames(1); t = t + 1;
                 if (t == 30 || t == 120 || t == 175 || t == 260) capture(frame + 1);
             end
