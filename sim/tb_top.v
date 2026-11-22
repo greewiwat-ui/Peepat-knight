@@ -106,7 +106,7 @@ module tb_top;
     `include "bot.vh"
 
     // P2 for the recording: shoot while enemies are around, keep near P1
-    integer rec_n, p2x, p2y, p2tx, p2ty, p2t = 0;
+    integer rec_n, rec_part, p2x, p2y, p2tx, p2ty, p2t = 0;
     reg [6:0] p2c = 0;
     task p2_step;
         begin
@@ -134,24 +134,49 @@ module tb_top;
         sw[1] = 1;                           // auto-aim on
 
         if ($test$plusargs("record")) begin
-            // 2-player gameplay video: P1 = the usual bot, P2 = a simple bot that
-            // shoots and stays near P1. Run: Vtb_top +record [+frames=N]
+            // 2-player gameplay video: P1 = the usual bot, P2 = a simple bot that shoots
+            // and stays near P1. Writes sim/out/rec<part>.rgb / .pcm.
+            //   +part=1 : title, then the first rooms; the players start a few EXP short
+            //             of LV2, so their own kills level them up on camera
+            //   +part=2 : straight to room 1-3 at LV2 a few EXP short of LV3, then the boss
+            // Demo shortcuts (hierarchical writes, not part of the game): the EXP head
+            // start, the jump to room 1-3, a level-3 fire staff for P1 in part 2, and HP
+            // topped up when it gets low so the bots do not die before the end.
             if (!$value$plusargs("frames=%d", rec_n)) rec_n = 1300;
+            if (!$value$plusargs("part=%d", rec_part)) rec_part = 1;
             sw[0] = 1;
-            rec_fd = $fopen("sim/out/rec.rgb", "wb"); aud_fd = $fopen("sim/out/rec.pcm", "wb");
+            rec_fd = $fopen($sformatf("sim/out/rec%0d.rgb", rec_part), "wb");
+            aud_fd = $fopen($sformatf("sim/out/rec%0d.pcm", rec_part), "wb");
             #400 rst_n = 1;
             wait_frames(2);
-            rec_on = 1;
-            wait_frames(90);                                   // title screen
-            btnc = 1; wait_frames(3); btnc = 0;
-            capture(frame + 20);
+            if (rec_part == 1) begin
+                rec_on = 1;
+                wait_frames(90);                               // title screen
+                btnc = 1; wait_frames(3); btnc = 0;
+                @(negedge clk); dut.u_game.exp_p0 = 8'd9; dut.u_game.exp_p1 = 8'd10;
+            end else begin
+                btnc = 1; wait_frames(3); btnc = 0; wait_frames(30);
+                @(negedge clk);
+                dut.u_game.room_idx = 3'd3; dut.u_game.door_dest = 8'hFF;
+                dut.u_game.pform[0] = 3'd1; dut.u_game.pform[1] = 3'd1;
+                dut.u_game.exp_p0 = 8'd56; dut.u_game.exp_p1 = 8'd57;
+                dut.u_game.pw1[0] = 3'd4; dut.u_game.pl1[0] = 2'd2; dut.u_game.pslot[0] = 1'b1;
+                wait_frames(1);
+                rec_on = 1;
+            end
             t = 0;
             while (t < rec_n) begin
+                @(negedge clk);
+                if (dut.u_game.php[0] < 3) dut.u_game.php[0] = 3;
+                if (dut.u_game.php[1] < 3) dut.u_game.php[1] = 3;
                 bot_step; p2_step;
                 wait_frames(1); t = t + 1;
-                if (t % 100 == 0) $display("  frame %0d / %0d  room %0d pic %0d  exp %0d/%0d  score %h", t, rec_n,
-                                           room, dut.u_game.room_pic, dut.u_game.exp_p0, dut.u_game.exp_p1, score);
-                if (st == 2) begin wait_frames(120); t = rec_n; end   // game over: show it, then stop
+                if (t % 100 == 0) $display("  part %0d frame %0d / %0d  room %0d pic %0d  exp %0d/%0d  lv %0d/%0d  boss %0d hp %0d  score %h",
+                                           rec_part, t, rec_n, room, dut.u_game.room_pic, dut.u_game.exp_p0, dut.u_game.exp_p1,
+                                           dut.u_game.pform[0], dut.u_game.pform[1], dut.u_game.balive, dut.u_game.bhp, score);
+                if (t % 100 == 0) $fflush;
+                // part 2 ends a few seconds after the boss falls
+                if (rec_part == 2 && room == 4 && !dut.u_game.balive && t > 200 && rec_n - t > 240) rec_n = t + 240;
             end
             rec_on = 0; $fclose(rec_fd); $fclose(aud_fd);
         end else if ($test$plusargs("twoplayer")) begin

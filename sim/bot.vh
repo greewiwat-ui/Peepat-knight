@@ -26,6 +26,17 @@ task bot_step;
             if (dut.u_game.room_pic == 2) begin           // lecture hall: centre aisle
                 bot_tx = 308;
                 bot_ty = 300 + (((bot_t % 100) < 50) ? -60 : 60);
+                // line up with the nearest enemy's row, so shots fly along the gap
+                // between benches instead of into a bench edge
+                bot_dy = 9999;
+                for (bot_i = 0; bot_i < 8; bot_i = bot_i + 1)
+                    if (dut.u_game.ealive[bot_i] && dut.u_game.espawn[bot_i] == 0 &&
+                        ((dut.u_game.ey[bot_i] > bot_py) ? dut.u_game.ey[bot_i] - bot_py : bot_py - dut.u_game.ey[bot_i]) < bot_dy) begin
+                        bot_dy = (dut.u_game.ey[bot_i] > bot_py) ? dut.u_game.ey[bot_i] - bot_py : bot_py - dut.u_game.ey[bot_i];
+                        bot_ty = dut.u_game.ey[bot_i];
+                    end
+                if (bot_ty < 172) bot_ty = 172;
+                if (bot_ty > 410) bot_ty = 410;
             end else if (dut.u_game.room_pic == 3 || dut.u_game.room_pic == 4) begin  // meeting / club room: the open strip in front
                 bot_tx = 304 + (((bot_t % 160) < 80) ? -120 : 120);
                 bot_ty = (dut.u_game.room_pic == 4) ? 404 : 392;
