@@ -581,6 +581,24 @@ module vga_renderer (
     wire [9:0] ys    = y - 10'd8;
     wire [5:0] s_col = x[9:4];
     wire [4:0] s_row = ys[8:4];
+    // title screen, lower part: text lines every 24 px from y = 288 (16 px of text +
+    // 8 px gap), so the controls table is easy to read. tl_k = line, tl_gy = glyph row
+    wire [9:0] tly  = y - 10'd288;
+    reg  [2:0] tl_k; reg [1:0] tl_r;
+    always @* begin
+        case (tly[7:3])
+            5'd0,  5'd1,  5'd2:  begin tl_k = 3'd0; tl_r = tly[7:3] - 5'd0;  end
+            5'd3,  5'd4,  5'd5:  begin tl_k = 3'd1; tl_r = tly[7:3] - 5'd3;  end
+            5'd6,  5'd7,  5'd8:  begin tl_k = 3'd2; tl_r = tly[7:3] - 5'd6;  end
+            5'd9,  5'd10, 5'd11: begin tl_k = 3'd3; tl_r = tly[7:3] - 5'd9;  end
+            5'd12, 5'd13, 5'd14: begin tl_k = 3'd4; tl_r = tly[7:3] - 5'd12; end
+            5'd15, 5'd16, 5'd17: begin tl_k = 3'd5; tl_r = tly[7:3] - 5'd15; end
+            5'd18, 5'd19, 5'd20: begin tl_k = 3'd6; tl_r = tly[7:3] - 5'd18; end
+            default:             begin tl_k = 3'd7; tl_r = tly[7:3] - 5'd21; end
+        endcase
+    end
+    wire       tl_on = (y >= 10'd288) && (tl_r != 2'd2);
+    wire [2:0] tl_gy = {tl_r[0], tly[2:1]};
     reg        b_odd;
     wire [9:0] xb    = x - (b_odd ? 10'd16 : 10'd0);
     wire [4:0] b_col = xb[9:5];
@@ -599,11 +617,61 @@ module vga_renderer (
             b_odd = 1;                                           // 13 letters: centre with a half-cell offset
             if (b_row == 4'd2 && b_col >= 3 && b_col < 16) begin b_ch = sch("PEEPAT KNIGHT", 13, b_col - 3); b_rain = 1; end
             if (s_row == 5'd7 && s_col >= 11 && s_col < 29) begin s_ch = sch("PEEPAT CPE JOURNEY", 18, s_col - 11); s_color = 12'h99A; end
-            if (s_row == 5'd18 && s_col >= 10 && s_col < 29 && frame_cnt[5]) s_ch = sch("PRESS FIRE TO START", 19, s_col - 10);
-            if (s_row == 5'd20 && s_col >= 8 && s_col < 32) begin s_ch = sch("P1 WASD SPACE  P2 ARROWS", 24, s_col - 8); s_color = 12'h8BF; end
-            if (s_row == 5'd21 && s_col >= 8 && s_col < 32) begin s_ch = sch("SW1 AUTO-AIM  SW2 SWAP  ", 24, s_col - 8); s_color = 12'h8BF; end
-            if (s_row == 5'd25 && s_col >= 13 && s_col < 22) begin s_ch = sch("HI-SCORE ", 9, s_col - 13); s_color = 12'h99A; end
-            if (s_row == 5'd25 && s_col >= 22 && s_col < 26) begin s_ch = digit(hiscore[4*(25 - s_col) +: 4]); s_color = 12'hFC3; end
+            // lower part: 8 lines, 24 px apart (tl_k)
+            //   0 PRESS FIRE TO START
+            //   1        P1           P2
+            //   2 MOVE   W A S D      ARROWS
+            //   3 FIRE   ENTER/SPACE  NUM1 OR /      (P2: keys after OR are for
+            //   4 SWAP   E            NUM2 OR .       keyboards without a numpad)
+            //   5 DASH   L-SHIFT      NUM3 OR RSHIFT
+            //   6 SW0 2 PLAYERS   SW1 AUTO-AIM
+            //   7 HI-SCORE 0000
+            if (tl_on) begin
+                case (tl_k)
+                    3'd0: if (s_col >= 10 && s_col < 29 && frame_cnt[5]) s_ch = sch("PRESS FIRE TO START", 19, s_col - 10);
+                    3'd1: begin
+                        if (s_col >= 13 && s_col < 15) begin s_ch = sch("P1", 2, s_col - 13); s_color = 12'hF96; end
+                        if (s_col >= 27 && s_col < 29) begin s_ch = sch("P2", 2, s_col - 27); s_color = 12'h7CF; end
+                    end
+                    3'd6: begin
+                        if (s_col >= 6 && s_col < 19)  begin s_ch = sch("SW0 2 PLAYERS", 13, s_col - 6);  s_color = 12'h99A; end
+                        if (s_col >= 22 && s_col < 34) begin s_ch = sch("SW1 AUTO-AIM", 12, s_col - 22); s_color = 12'h99A; end
+                    end
+                    3'd7: begin
+                        if (s_col >= 13 && s_col < 22) begin s_ch = sch("HI-SCORE ", 9, s_col - 13); s_color = 12'h99A; end
+                        if (s_col >= 22 && s_col < 26) begin s_ch = digit(hiscore[4*(25 - s_col) +: 4]); s_color = 12'hFC3; end
+                    end
+                    default: begin                                     // the four control lines
+                        if (s_col >= 3 && s_col < 7) begin
+                            s_color = 12'h99A;
+                            case (tl_k)
+                                3'd2:    s_ch = sch("MOVE", 4, s_col - 3);
+                                3'd3:    s_ch = sch("FIRE", 4, s_col - 3);
+                                3'd4:    s_ch = sch("SWAP", 4, s_col - 3);
+                                default: s_ch = sch("DASH", 4, s_col - 3);
+                            endcase
+                        end
+                        if (s_col >= 9 && s_col < 20) begin
+                            s_color = 12'hFCA;
+                            case (tl_k)
+                                3'd2:    s_ch = sch("W A S D    ", 11, s_col - 9);
+                                3'd3:    s_ch = sch("ENTER/SPACE", 11, s_col - 9);
+                                3'd4:    s_ch = sch("E          ", 11, s_col - 9);
+                                default: s_ch = sch("L-SHIFT    ", 11, s_col - 9);
+                            endcase
+                        end
+                        if (s_col >= 22 && s_col < 36) begin
+                            s_color = 12'hAEF;
+                            case (tl_k)
+                                3'd2:    s_ch = sch("ARROWS        ", 14, s_col - 22);
+                                3'd3:    s_ch = sch("NUM1 OR /     ", 14, s_col - 22);
+                                3'd4:    s_ch = sch("NUM2 OR .     ", 14, s_col - 22);
+                                default: s_ch = sch("NUM3 OR RSHIFT", 14, s_col - 22);
+                            endcase
+                        end
+                    end
+                endcase
+            end
         end
         default: begin
             // ---- HUD: floor-room and score ----
@@ -800,7 +868,7 @@ module vga_renderer (
         end
         a_hud <= hud && state != ST_TITLE; a_hudc <= hud_c;
         a_hpb <= hp_bar; a_hpbc <= hp_bar_c;
-        a_sch <= s_ch; a_scol <= s_color; a_srow <= ys[3:1]; a_sbit <= 3'd7 - x[3:1]; a_s_ok <= (y >= 10'd8);
+        a_sch <= s_ch; a_scol <= s_color; a_srow <= (state == ST_TITLE && y >= 10'd288) ? tl_gy : ys[3:1]; a_sbit <= 3'd7 - x[3:1]; a_s_ok <= (y >= 10'd8);
         a_bch <= b_ch; a_bcol <= b_color; a_brow <= y[4:2]; a_bbit <= 3'd7 - xb[4:2]; a_brain <= b_rain;
         a_flash <= flash_t;
         a_dim <= (state == ST_OVER) || (state == ST_PLAY && paused);
