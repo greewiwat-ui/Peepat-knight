@@ -1,6 +1,6 @@
 # Peepat Knight
 
-A 1–2 player dungeon shooter in the style of *Soul Knight*, for the **Digilent Nexys A7-100T**,
+*Peepat CPE Journey* — a 1–2 player dungeon shooter in the style of *Soul Knight*, for the **Digilent Nexys A7-100T**,
 written in Verilog. CPE222 Digital Electronics and Logic Design — Final Project.
 
 Every room is one of the department's real rooms — a classroom, a lecture hall, a meeting

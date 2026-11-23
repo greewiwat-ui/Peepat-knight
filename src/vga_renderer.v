@@ -598,7 +598,7 @@ module vga_renderer (
         ST_TITLE: begin
             b_odd = 1;                                           // 13 letters: centre with a half-cell offset
             if (b_row == 4'd2 && b_col >= 3 && b_col < 16) begin b_ch = sch("PEEPAT KNIGHT", 13, b_col - 3); b_rain = 1; end
-            if (s_row == 5'd7 && s_col >= 11 && s_col < 29) begin s_ch = sch("A SOUL-KNIGHT-LIKE", 18, s_col - 11); s_color = 12'h99A; end
+            if (s_row == 5'd7 && s_col >= 11 && s_col < 29) begin s_ch = sch("PEEPAT CPE JOURNEY", 18, s_col - 11); s_color = 12'h99A; end
             if (s_row == 5'd18 && s_col >= 10 && s_col < 29 && frame_cnt[5]) s_ch = sch("PRESS FIRE TO START", 19, s_col - 10);
             if (s_row == 5'd20 && s_col >= 8 && s_col < 32) begin s_ch = sch("P1 WASD SPACE  P2 ARROWS", 24, s_col - 8); s_color = 12'h8BF; end
             if (s_row == 5'd21 && s_col >= 8 && s_col < 32) begin s_ch = sch("SW1 AUTO-AIM  SW2 SWAP  ", 24, s_col - 8); s_color = 12'h8BF; end
