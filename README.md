@@ -3,8 +3,8 @@
 *Peepat CPE Journey* — a 1–2 player dungeon shooter in the style of *Soul Knight*, for the **Digilent Nexys A7-100T**,
 written in Verilog. CPE222 Digital Electronics and Logic Design — Final Project.
 
-Every room is one of the department's real rooms — a classroom, a lecture hall, a meeting
-room and a club room, drawn as pictures — picked at random each time (never the same room twice in a row); bosses are fought in an open arena.
+Every room is one of the department's real places — a classroom, a lecture hall, a meeting
+room, a club room, a seminar room and the field in front of building S14 with its concert stage, drawn as pictures — picked at random each time (never the same room twice in a row); bosses are fought in an open arena.
 A floor is three rooms and then the boss. Rooms have more than one way out — the classroom and
 lecture hall have doorways left, right and at the front, the meeting room left and front, the club
 room front and its back door — and a random set of them opens when the room is cleared; the
