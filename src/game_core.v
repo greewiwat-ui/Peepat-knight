@@ -45,7 +45,7 @@ module game_core (
     output reg  [2:0]  room_idx,      // 1..5 (5 = boss)
     output reg  [1:0]  room_type,     // 0 battle, 1 treasure, 2 shrine, 3 boss
     output reg  [2:0]  room_tpl,
-    output wire [2:0]  room_pic,      // picture: 1 classroom, 2 lecture hall, 3 meeting room, 4 club room, 5 boss arena, 6 outdoor field
+    output wire [2:0]  room_pic,      // picture: 1 classroom, 2 lecture hall, 3 meeting room, 4 club room, 5 boss arena, 6 outdoor field, 7 seminar room
     output reg  [7:0]  door_state,    // 2 bits per side N,E,S,W: 0 sealed 1 locked 2 open
     output reg  [7:0]  door_dest,     // 2 bits per side: room type behind the door
     output reg         room_clear,
@@ -740,9 +740,13 @@ module game_core (
             ex_mask = {rnd[3], rnd[2], rnd[1], rnd[0]} & ~(4'b0001 << es);
             if (ex_mask == 4'b0000) ex_mask = 4'b0001 << exit_side;
             // pick the next room at random, not the one we are in
-            // normal rooms: 1-4 and 6 (5 is the boss arena)
-            pic_n = (rnd[8:6] == 3'd4) ? 3'd6 : {1'b0, rnd[7:6]} + 3'd1;
-            if (pic_n == room_pic_r) pic_n = (room_pic_r == 3'd6) ? 3'd1 : (room_pic_r == NPIC) ? 3'd6 : room_pic_r + 3'd1;
+            // normal rooms: 1-4, 6 and 7 (5 is the boss arena); the two new ones come up 2 in 8 each
+            case (rnd[8:6])
+                3'd4, 3'd6: pic_n = 3'd6;
+                3'd5, 3'd7: pic_n = 3'd7;
+                default:    pic_n = {1'b0, rnd[7:6]} + 3'd1;
+            endcase
+            if (pic_n == room_pic_r) pic_n = (room_pic_r == 3'd7) ? 3'd1 : (room_pic_r == NPIC) ? 3'd6 : room_pic_r + 3'd1;
             if (rtype == RT_BOSS) pic_n = 3'd5;                 // bosses are fought in the open arena
             room_pic_r <= pic_n;
             begin
@@ -758,7 +762,7 @@ module game_core (
                 end
                 // which doorways this room has ({W, S, E, N}); a random set of them opens
                 avail = (pic_n == 3'd1) ? 4'b1110 : (pic_n == 3'd2) ? 4'b1110 :
-                        (pic_n == 3'd3) ? 4'b1100 : (pic_n == 3'd6) ? 4'b0100 : 4'b0101;
+                        (pic_n == 3'd3) ? 4'b1100 : (pic_n == 3'd6 || pic_n == 3'd7) ? 4'b0100 : 4'b0101;
                 ex_mask = rnd[3:0] & avail;
                 if (ex_mask == 4'b0000) ex_mask = 4'b0100;
             end
