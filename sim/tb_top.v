@@ -332,6 +332,27 @@ module tb_top;
                 if (t == 22 || t == 60 || t == 130 || t == 150 || t == 200 || t == 250 || t == 300) capture(frame + 1);
             end
             btnl = 0;
+        end else if ($test$plusargs("profshow")) begin
+            // screenshots of Prof. Gravity's attacks in the boss arena (void orbs, well, crush)
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(5);
+            @(negedge clk);
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
+            dut.u_game.room_pic_r = 3'd5;
+            dut.u_game.px[0] = 300; dut.u_game.py[0] = 390;
+            dut.u_game.balive = 1; dut.u_game.boss_k = 2; dut.u_game.bx_b = 288; dut.u_game.by_b = 140;
+            dut.u_game.bhp = 200; dut.u_game.bmax = 200;
+            dut.u_game.bintro = 0; dut.u_game.bpat = 0; dut.u_game.btim = 10; dut.u_game.bcnt = 0;
+            t = 0;
+            while (t < 420) begin
+                @(negedge clk); dut.u_game.php[0] = 3'd6; dut.u_game.pinv[0] = 0;
+                if (t % 60 == 0) btnl = !btnl;
+                wait_frames(1); t = t + 1;
+                if (t == 40 || t == 90 || t == 175 || t == 230 || t == 290 || t == 345 || t == 400) capture(frame + 1);
+            end
+            btnl = 0;
         end else if ($test$plusargs("monsters2")) begin
             // the seven new circuit / digital monsters in one room (NAND, D flip-flop, 7-segment,
             // MUX, diode, battery, transistor): screenshots, then the bot clears the room

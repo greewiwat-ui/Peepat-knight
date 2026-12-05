@@ -61,13 +61,17 @@ module vga_renderer (
     input  wire         boss_alive,
     input  wire [7:0]   boss_hp, boss_maxhp,
     input  wire         boss_flash,
-    input  wire [1:0]   boss_kind,       // 0 The CPE Hydra, 1 Pizza Golem
+    input  wire [1:0]   boss_kind,       // 0 The CPE Hydra, 1 Pizza Golem, 2 Prof. Gravity
     input  wire [239:0] b_x_flat, b_y_flat,
     input  wire [23:0]  b_alive_flat,
     input  wire [71:0]  b_kind_flat,
     input  wire [319:0] k_x_flat, k_y_flat,
     input  wire [31:0]  k_alive_flat, k_big_flat,
-    input  wire [63:0]  k_pz_flat,       // 2 bits per enemy bullet: 0 orb, 1 pizza slice, 2 whole pizza, 3 rock
+    input  wire [95:0]  k_pz_flat,       // 3 bits per enemy bullet: 0 orb, 1 pizza slice, 2 whole pizza, 3 rock, 4 void orb
+    input  wire         gw_on,           // Prof. Gravity's well (black hole), centre gw_x / gw_y
+    input  wire [9:0]   gw_x, gw_y,
+    input  wire [3:0]   gc_on, gc_soon,  // gravity-crush marks (centres), about to slam
+    input  wire [39:0]  gc_x_flat, gc_y_flat,
     input  wire [159:0] f_x_flat, f_y_flat,
     input  wire [15:0]  f_alive_flat,
     input  wire [31:0]  f_kind_flat,
@@ -299,7 +303,7 @@ module vga_renderer (
     face_rom u_face1 (.face(fsel1), .row(fy1[4:0]), .col(fxm1), .px(fpx1));
     wire in_face0 = (fy0 < 10'd32) && (fx0 < 10'd32) && (fpx0 != 4'd0);
     wire in_face1 = (fy1 < 10'd32) && (fx1 < 10'd32) && (fpx1 != 4'd0);
-    reg [9:0]  dxc, dyc;
+    reg [9:0]  dxc, dyc, dyt;
     reg [4:0]  dxm;
     always @* begin
         c1_hit = 0; c2_hit = 0; c1_id = 0; c2_id = 0; c1_row = 0; c1_col = 0; c2_row = 0; c2_col = 0;
@@ -341,7 +345,13 @@ module vga_renderer (
             end else begin
                 dxc = wx - boss_x;
                 dyc = wy - boss_y;
-                if (boss_alive && dxc < 64 && dyc < 64) begin
+                dyt = wy - boss_y + 10'd32;                          // Prof. Gravity is 32 px taller
+                if (boss_alive && boss_kind == 2'd2 && dxc < 64 && dyt < 96) begin
+                    // 32x48 at 2x: six 16x16 parts per frame (rows of L R), ids 80-85 (A) / 86-91 (B)
+                    h = 1; hid = 7'd80 + (frame_cnt[4] ? 7'd6 : 7'd0) + {4'b0, dyt[6:5], 1'b0} + {6'b0, dxc[5]};
+                    hrow = dyt[4:1]; hcol = dxc[4:1]; hmain = 3'd0; hfl = boss_flash;
+                    hkey = {1'b0, boss_y} + 11'd32;
+                end else if (boss_alive && boss_kind != 2'd2 && dxc < 64 && dyc < 64) begin
                     // 32x32 boss at 2x: four 16x16 parts per frame (TL TR BL BR, frame A then B)
                     //   hydra 33-40, Pizza Golem 72-79 (stone grey)
                     h = 1; hid = ((boss_kind == 2'd1) ? 7'd72 : 7'd33) + {4'b0, frame_cnt[4], dyc[5], dxc[5]};
@@ -486,7 +496,7 @@ module vga_renderer (
         for (i = 0; i < 32; i = i + 1) begin
             bdx = wx - k_x_flat[10*i +: 10];
             bdy = wy - k_y_flat[10*i +: 10];
-            if (k_alive_flat[i] && k_pz_flat[2*i +: 2] == 2'd2) begin
+            if (k_alive_flat[i] && k_pz_flat[3*i +: 3] == 3'd2) begin
                 // whole pizza: a 12x12 design drawn at 2x (24x24) around its 12x12 hit box
                 pdx = wx - k_x_flat[10*i +: 10] + 10'd6; pdy = wy - k_y_flat[10*i +: 10] + 10'd6;
                 ad = (pdx[4:1] < 6 ? 4'd5 - pdx[4:1] : pdx[4:1] - 4'd6) + (pdy[4:1] < 6 ? 4'd5 - pdy[4:1] : pdy[4:1] - 4'd6);
@@ -497,7 +507,7 @@ module vga_renderer (
                             (pdx[4:1] == 4'd5 && pdy[4:1] == 4'd7) || (pdx[4:1] == 4'd8 && pdy[4:1] == 4'd7) ||
                             (pdx[4:1] == 4'd4 && pdy[4:1] == 4'd8)) ? 12'hC22 : 12'hFD5;
                 end
-            end else if (k_alive_flat[i] && k_pz_flat[2*i +: 2] == 2'd1) begin
+            end else if (k_alive_flat[i] && k_pz_flat[3*i +: 3] == 3'd1) begin
                 // pizza slice: an 8x8 design drawn at 2x (16x16) around its 8x8 hit box; flips as it spins
                 pdx = wx - k_x_flat[10*i +: 10] + 10'd4; pdy = wy - k_y_flat[10*i +: 10] + 10'd4;
                 if (pdx < 16 && pdy < 16 && slice_px(pdx[3:1], frame_cnt[2] ? 3'd7 - pdy[3:1] : pdy[3:1]) != 2'd0) begin
@@ -508,7 +518,16 @@ module vga_renderer (
                         default: kb_c = 12'hC22;     // pepperoni
                     endcase
                 end
-            end else if (k_alive_flat[i] && k_pz_flat[2*i +: 2] == 2'd3) begin
+            end else if (k_alive_flat[i] && k_pz_flat[3*i +: 3] == 3'd4) begin
+                // void orb, 16x16 around its 12x12 hit box: black core, purple ring, a glint that turns
+                pdx = wx - k_x_flat[10*i +: 10] + 10'd2; pdy = wy - k_y_flat[10*i +: 10] + 10'd2;
+                ad = (pdx[3:0] < 8 ? 4'd7 - pdx[3:0] : pdx[3:0] - 4'd8) + (pdy[3:0] < 8 ? 4'd7 - pdy[3:0] : pdy[3:0] - 4'd8);
+                if (pdx < 16 && pdy < 16 && ad <= 4'd9) begin
+                    kb_hit = 1;
+                    kb_c = (ad <= 4'd3) ? 12'h102 : (ad <= 4'd6) ? 12'h52A :
+                           ((pdx[3:2] == frame_cnt[4:3] && pdy[3:2] == ~frame_cnt[4:3]) ? 12'hFDF : 12'hB6F);
+                end
+            end else if (k_alive_flat[i] && k_pz_flat[3*i +: 3] == 3'd3) begin
                 // rock from the golem's ground slam
                 if (bdx < 8 && bdy < 8 && bmask8(bdx[2:0], bdy[2:0])) begin
                     kb_hit = 1;
@@ -541,6 +560,30 @@ module vga_renderer (
             if (e_alive_flat[i] && e_summon_flat[i]) begin
                 if (fd >= 10'd13 && fd < 10'd16) begin fx_hit = 1; fx_c = 12'hC6F; end
                 else if (fd < 10'd13 && (fdx[2:0] == frame_cnt[2:0] || fdy[2:0] == frame_cnt[3:1])) begin fx_hit = 1; fx_c = 12'h93D; end
+            end
+        end
+        // Prof. Gravity's well: a black core, a swirling purple ring, rings that close in
+        if (gw_on) begin
+            fdx = absd(wx, gw_x); fdy = absd(wy, gw_y);
+            fd  = odist(fdx, fdy);
+            if (fd < 10'd13) begin fx_hit = 1; fx_c = 12'h000; end
+            else if (fd < 10'd16) begin fx_hit = 1; fx_c = 12'h306; end
+            else if (fd < 10'd30 && ((fdx[3:1] ^ fdy[3:1] ^ frame_cnt[3:1]) == 3'd0 || fdx[2:1] == fdy[2:1])) begin
+                fx_hit = 1; fx_c = (fd < 10'd22) ? 12'h93D : 12'h62A;
+            end else if ((fd[6:1] == ~frame_cnt[5:0] || fd[6:1] == ~frame_cnt[5:0] + 6'd32) && fd >= 10'd30 && fd < 10'd96 && (fdx[1] ^ fdy[1])) begin
+                fx_hit = 1; fx_c = 12'hB8F;                       // pull rings moving in
+            end
+        end
+        // gravity-crush marks: a dark dithered circle with a red rim; white rim just before the slam
+        for (i = 0; i < 4; i = i + 1) begin
+            if (gc_on[i]) begin
+                fdx = absd(wx, gc_x_flat[10*i +: 10]); fdy = absd(wy, gc_y_flat[10*i +: 10]);
+                fd  = odist(fdx, {fdy[8:0], 1'b0} > 10'd1000 ? 10'd1000 : {fdy[8:0], 1'b0});   // flattened (seen from above)
+                if (fd >= 10'd24 && fd < 10'd28) begin
+                    fx_hit = 1; fx_c = gc_soon[i] ? (frame_cnt[1] ? 12'hFFF : 12'hF44) : (frame_cnt[3] ? 12'hE33 : 12'h922);
+                end else if (fd < 10'd24 && (wx[0] ^ wy[0])) begin
+                    fx_hit = 1; fx_c = gc_soon[i] ? 12'h711 : 12'h324;
+                end
             end
         end
         // portal: animated rainbow tunnel
@@ -774,6 +817,8 @@ module vga_renderer (
             if (boss_alive && state == ST_PLAY) begin
                 if (boss_kind == 2'd1) begin
                     if (s_row == 5'd27 && s_col >= 14 && s_col < 25) begin s_ch = sch("PIZZA GOLEM", 11, s_col - 14); s_color = 12'hFB6; end
+                end else if (boss_kind == 2'd2) begin
+                    if (s_row == 5'd27 && s_col >= 13 && s_col < 26) begin s_ch = sch("PROF. GRAVITY", 13, s_col - 13); s_color = 12'hC9F; end
                 end else
                     if (s_row == 5'd27 && s_col >= 13 && s_col < 26) begin s_ch = sch("THE CPE HYDRA", 13, s_col - 13); s_color = 12'hF8A; end
                 if (y >= 10'd466 && y < 10'd474 && x >= 10'd160 && x < 10'd480) begin
@@ -795,6 +840,8 @@ module vga_renderer (
                     b_odd = 1;
                     if (boss_kind == 2'd1) begin
                         if (b_row == 4'd4 && b_col >= 4 && b_col < 15) begin b_ch = sch("PIZZA GOLEM", 11, b_col - 4); b_color = 12'hFA4; end
+                    end else if (boss_kind == 2'd2) begin
+                        if (b_row == 4'd4 && b_col >= 3 && b_col < 16) begin b_ch = sch("PROF. GRAVITY", 13, b_col - 3); b_color = 12'hB8F; end
                     end else
                         if (b_row == 4'd4 && b_col >= 3 && b_col < 16) begin b_ch = sch("THE CPE HYDRA", 13, b_col - 3); b_color = 12'hF6A; end
                     if (s_row == 5'd6 && s_col >= 16 && s_col < 24 && frame_cnt[3]) begin s_ch = sch("! BOSS !", 8, s_col - 16); s_color = 12'hF44; end

@@ -7,24 +7,25 @@ Same characters as gen_assets.py. The golem uses main set 7 (metal / stone grey)
 W = H = 32
 
 
-def blank():
-    return [["." for _ in range(W)] for _ in range(H)]
+def blank(w=W, h=H):
+    return [["." for _ in range(w)] for _ in range(h)]
 
 
 def rect(g, x0, y0, x1, y1, c):
-    for y in range(max(0, y0), min(H, y1 + 1)):
-        for x in range(max(0, x0), min(W, x1 + 1)):
+    for y in range(max(0, y0), min(len(g), y1 + 1)):
+        for x in range(max(0, x0), min(len(g[0]), x1 + 1)):
             g[y][x] = c
 
 
 def put(g, x, y, c):
-    if 0 <= x < W and 0 <= y < H:
+    if 0 <= x < len(g[0]) and 0 <= y < len(g):
         g[y][x] = c
 
 
 def shade(g):
     """Stone: light top edges (W), dark bottom / right edges (m)."""
     out = [r[:] for r in g]
+    H, W = len(g), len(g[0])
     for y in range(H):
         for x in range(W):
             if g[y][x] == "M":
@@ -54,6 +55,7 @@ def blocks(g, x0, y0, x1, y1, rows):
 
 def outline(g):
     out = [r[:] for r in g]
+    H, W = len(g), len(g[0])
     for y in range(H):
         for x in range(W):
             if g[y][x] != ".":
@@ -119,14 +121,64 @@ def golem(frame):
 
 
 def quads(g):
-    """TL, TR, BL, BR 16x16 parts as ASCII art strings."""
+    """16x16 parts as ASCII art strings, row by row: TL, TR, (middle L, R,) BL, BR."""
     return ["\n".join("".join(g[y][x0:x0 + 16]) for y in range(y0, y0 + 16))
-            for (x0, y0) in ((0, 0), (16, 0), (0, 16), (16, 16))]
+            for y0 in range(0, len(g), 16) for x0 in (0, 16)]
+
+
+def professor(frame):
+    """Prof. Deadline, 32 x 48: a tall lecturer in a long white lab coat, glasses, grey hair,
+    navy trousers, red tie; exam papers in his left hand, a red marker in his right
+    (frame B: the marker arm raised to throw). Main colour set 0 (navy) = trousers."""
+    g = blank(32, 48)
+    up = frame == 1
+    # legs and shoes
+    rect(g, 11, 39, 14, 45, "M"); rect(g, 17, 39, 20, 45, "M")
+    rect(g, 10, 45, 14, 46, "B"); rect(g, 17, 45, 21, 46, "B")
+    # long lab coat (white, grey folds), open at the front over a light blue shirt and a red tie
+    rect(g, 10, 15, 21, 41, "W")
+    rect(g, 9, 17, 22, 41, "W")
+    rect(g, 13, 15, 18, 28, "c")                      # shirt
+    rect(g, 15, 15, 16, 23, "r"); put(g, 15, 24, "r") # tie
+    for y in range(15, 29):                           # coat edges along the opening
+        put(g, 12, y, "g"); put(g, 19, y, "g")
+    for y in range(29, 41):                           # the coat hangs open below the waist
+        put(g, 15, y, "g"); put(g, 16, y, "g")
+    rect(g, 10, 33, 12, 33, "g"); rect(g, 19, 33, 21, 33, "g")   # pockets
+    put(g, 20, 18, "r"); put(g, 21, 18, "p")          # pens in the breast pocket
+    rect(g, 20, 19, 21, 19, "g")
+    # neck and head
+    rect(g, 14, 13, 17, 14, "s")
+    rect(g, 12, 3, 19, 12, "s")
+    rect(g, 12, 1, 19, 3, "g"); rect(g, 11, 2, 11, 8, "g"); rect(g, 20, 2, 20, 8, "g")   # grey hair
+    put(g, 13, 4, "g"); put(g, 18, 4, "g")
+    # glasses: two lenses and a bridge
+    rect(g, 12, 6, 14, 8, "k"); rect(g, 17, 6, 19, 8, "k")
+    put(g, 13, 7, "c"); put(g, 18, 7, "c")
+    rect(g, 15, 7, 16, 7, "k")
+    rect(g, 14, 11, 17, 11, "b")                      # stern mouth
+    # left arm, apart from the coat, holding exam papers
+    rect(g, 5, 16, 7, 30, "W"); rect(g, 5, 30, 7, 31, "s")
+    rect(g, 1, 28, 6, 35, "W")
+    for y in (29, 31, 33):
+        rect(g, 2, y, 5, y, "g")
+    put(g, 5, 33, "r")                               # a red mark on the top paper
+    # right arm, red marker
+    if not up:
+        rect(g, 24, 16, 26, 30, "W"); rect(g, 24, 30, 26, 31, "s")
+        rect(g, 25, 32, 25, 36, "r"); put(g, 25, 32, "W")
+    else:
+        rect(g, 24, 6, 26, 17, "W"); rect(g, 24, 4, 26, 5, "s")
+        rect(g, 25, 0, 25, 3, "r"); put(g, 25, 0, "W")
+    return outline(g)
 
 
 # sprite ids 72-79: golem frame A (72-75: TL TR BL BR), frame B (76-79)
 GOLEM_SPRITES = quads(golem(0)) + quads(golem(1))
 GOLEM_MAIN = [7] * 8
+# sprite ids 80-91: Prof. Deadline frame A (80-85: top L R, middle L R, bottom L R), frame B (86-91)
+PROF_SPRITES = quads(professor(0)) + quads(professor(1))
+PROF_MAIN = [0] * 12
 
 if __name__ == "__main__":
     for f in (0, 1):

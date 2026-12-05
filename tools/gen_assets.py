@@ -784,6 +784,9 @@ import bosses as _bosses
 GOLEM_FIRST_ID = len(SPRITES)           # 72
 assert GOLEM_FIRST_ID == 72, GOLEM_FIRST_ID
 SPRITES.extend(_bosses.GOLEM_SPRITES)
+PROF_FIRST_ID = len(SPRITES)            # 80
+assert PROF_FIRST_ID == 80, PROF_FIRST_ID
+SPRITES.extend(_bosses.PROF_SPRITES)
 
 
 def sprite_rows(art, sid):
@@ -949,7 +952,7 @@ def preview(path):
     img = Image.new("RGB", (n * 18 * S, 18 * S), (40, 40, 52))
     px = img.load()
     for sid, art in enumerate(SPRITES):
-        main = MAINS[([0, 0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] + [7] * 13 + [0] * 8 + [6] * 8 + [5] * 2 + [0] * 14 + _m2.MAIN2 + _bosses.GOLEM_MAIN)[sid]]
+        main = MAINS[([0, 0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] + [7] * 13 + [0] * 8 + [6] * 8 + [5] * 2 + [0] * 14 + _m2.MAIN2 + _bosses.GOLEM_MAIN + _bosses.PROF_MAIN)[sid]]
         for r, v in enumerate(sprite_rows(art, sid)):
             for c in range(16):
                 i = (v >> (4 * c)) & 15
