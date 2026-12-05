@@ -149,7 +149,35 @@ module tb_top;
             aud_fd = $fopen($sformatf("sim/out/rec%0d.pcm", rec_part), "wb");
             #400 rst_n = 1;
             wait_frames(2);
-            if (rec_part == 1) begin
+            if (rec_part >= 3) begin
+                // README clips: 3 = title + outdoor field, 4 = seminar room, 5 = Pizza Golem,
+                // 6 = Prof. Gravity (the boss is dropped into the arena; its HP is cut below
+                // half part-way through so the angry face shows)
+                if (rec_part == 3) begin rec_on = 1; wait_frames(70); end
+                btnc = 1; wait_frames(3); btnc = 0; wait_frames((rec_part == 3) ? 3 : 20);
+                @(negedge clk);
+                for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+                dut.u_game.px[0] = 10'd280; dut.u_game.py[0] = 10'd384;
+                dut.u_game.px[1] = 10'd340; dut.u_game.py[1] = 10'd384;
+                if (rec_part <= 4) begin
+                    dut.u_game.room_pic_r = (rec_part == 3) ? 3'd6 : 3'd7;
+                    dut.u_game.spawn_left = 4'd7; dut.u_game.spawn_tries = 0; dut.u_game.waves_left = 2'd1;
+                    dut.u_game.exp_p0 = 8'd9; dut.u_game.exp_p1 = 8'd10;
+                end else begin
+                    dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
+                    dut.u_game.room_pic_r = 3'd5;
+                    dut.u_game.pform[0] = 3'd1; dut.u_game.pform[1] = 3'd1;
+                    dut.u_game.exp_p0 = 8'd56; dut.u_game.exp_p1 = 8'd57;
+                    dut.u_game.pw1[0] = 3'd4; dut.u_game.pl1[0] = 2'd2; dut.u_game.pslot[0] = 1'b1;
+                    dut.u_game.balive = 1; dut.u_game.boss_k = (rec_part == 5) ? 2'd1 : 2'd2;
+                    dut.u_game.bx_b = 288; dut.u_game.by_b = (rec_part == 5) ? 10'd130 : 10'd140;
+                    dut.u_game.bhp = 200; dut.u_game.bmax = 200;
+                    dut.u_game.bintro = 0; dut.u_game.bpat = 0; dut.u_game.btim = 10; dut.u_game.bcnt = 0;
+                    dut.u_game.room_type = 2'd3;  dut.u_game.room_clear = 0;   // a boss room: doors sealed
+                    dut.u_game.door_state = 8'd0; dut.u_game.room_idx = 3'd4;
+                end
+                rec_on = 1;
+            end else if (rec_part == 1) begin
                 rec_on = 1;
                 wait_frames(90);                               // title screen
                 btnc = 1; wait_frames(3); btnc = 0;
@@ -169,6 +197,8 @@ module tb_top;
                 @(negedge clk);
                 if (dut.u_game.php[0] < 3) dut.u_game.php[0] = 3;
                 if (dut.u_game.php[1] < 3) dut.u_game.php[1] = 3;
+                if (rec_part >= 5 && t == rec_n / 2 && dut.u_game.bhp > 90) dut.u_game.bhp = 90;
+                if (rec_part >= 5 && dut.u_game.bhp < 30) dut.u_game.bhp = 30;   // keep the boss up for the clip
                 bot_step; p2_step;
                 wait_frames(1); t = t + 1;
                 if (t % 100 == 0) $display("  part %0d frame %0d / %0d  room %0d pic %0d  exp %0d/%0d  lv %0d/%0d  boss %0d hp %0d  score %h",
