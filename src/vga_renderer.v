@@ -349,7 +349,7 @@ module vga_renderer (
                 if (boss_alive && boss_kind == 2'd2 && dxc < 64 && dyt < 96) begin
                     // 32x48 at 2x: six 16x16 parts per frame (rows of L R), ids 80-85 (A) / 86-91 (B)
                     h = 1; hid = 7'd80 + (frame_cnt[4] ? 7'd6 : 7'd0) + {4'b0, dyt[6:5], 1'b0} + {6'b0, dxc[5]};
-                    hrow = dyt[4:1]; hcol = dxc[4:1]; hmain = 3'd0; hfl = boss_flash;
+                    hrow = dyt[4:1]; hcol = dxc[4:1]; hmain = 3'd7; hfl = boss_flash;   // grey coat
                     hkey = {1'b0, boss_y} + 11'd32;
                 end else if (boss_alive && boss_kind != 2'd2 && dxc < 64 && dyc < 64) begin
                     // 32x32 boss at 2x: four 16x16 parts per frame (TL TR BL BR, frame A then B)

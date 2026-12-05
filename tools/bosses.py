@@ -127,26 +127,28 @@ def quads(g):
 
 
 def professor(frame):
-    """Prof. Deadline, 32 x 48: a tall lecturer in a long white lab coat, glasses, grey hair,
-    navy trousers, red tie; exam papers in his left hand, a red marker in his right
-    (frame B: the marker arm raised to throw). Main colour set 0 (navy) = trousers."""
+    """Prof. Gravity, 32 x 48: a tall lecturer in a long light-grey coat, glasses, grey hair,
+    white shirt, dark grey tie, dark brown trousers, brown coat lining; exam papers in his left
+    hand, a red marker in his right (frame B: the marker arm raised).
+    Main colour set 7 (metal): M light grey coat, m its folds."""
     g = blank(32, 48)
     up = frame == 1
     # legs and shoes
-    rect(g, 11, 39, 14, 45, "M"); rect(g, 17, 39, 20, 45, "M")
-    rect(g, 10, 45, 14, 46, "B"); rect(g, 17, 45, 21, 46, "B")
-    # long lab coat (white, grey folds), open at the front over a light blue shirt and a red tie
-    rect(g, 10, 15, 21, 41, "W")
-    rect(g, 9, 17, 22, 41, "W")
-    rect(g, 13, 15, 18, 28, "c")                      # shirt
-    rect(g, 15, 15, 16, 23, "r"); put(g, 15, 24, "r") # tie
+    rect(g, 11, 39, 14, 45, "B"); rect(g, 17, 39, 20, 45, "B")
+    rect(g, 10, 45, 14, 46, "k"); rect(g, 17, 45, 21, 46, "k")
+    # long light-grey coat, open at the front over a white shirt and a dark grey tie
+    rect(g, 10, 15, 21, 41, "M")
+    rect(g, 9, 17, 22, 41, "M")
+    rect(g, 13, 15, 18, 28, "W")                      # shirt
+    rect(g, 15, 15, 16, 23, "G"); put(g, 15, 24, "G") # tie
     for y in range(15, 29):                           # coat edges along the opening
-        put(g, 12, y, "g"); put(g, 19, y, "g")
-    for y in range(29, 41):                           # the coat hangs open below the waist
-        put(g, 15, y, "g"); put(g, 16, y, "g")
-    rect(g, 10, 33, 12, 33, "g"); rect(g, 19, 33, 21, 33, "g")   # pockets
+        put(g, 12, y, "m"); put(g, 19, y, "m")
+    for y in range(29, 41):                           # the coat hangs open below the waist: brown lining
+        put(g, 15, y, "b"); put(g, 16, y, "b")
+    put(g, 14, 40, "b"); put(g, 17, 40, "b")
+    rect(g, 10, 33, 12, 33, "m"); rect(g, 19, 33, 21, 33, "m")   # pockets
     put(g, 20, 18, "r"); put(g, 21, 18, "p")          # pens in the breast pocket
-    rect(g, 20, 19, 21, 19, "g")
+    rect(g, 20, 19, 21, 19, "m")
     # neck and head
     rect(g, 14, 13, 17, 14, "s")
     rect(g, 12, 3, 19, 12, "s")
@@ -158,17 +160,17 @@ def professor(frame):
     rect(g, 15, 7, 16, 7, "k")
     rect(g, 14, 11, 17, 11, "b")                      # stern mouth
     # left arm, apart from the coat, holding exam papers
-    rect(g, 5, 16, 7, 30, "W"); rect(g, 5, 30, 7, 31, "s")
+    rect(g, 5, 16, 7, 30, "M"); rect(g, 5, 30, 7, 31, "s")
     rect(g, 1, 28, 6, 35, "W")
     for y in (29, 31, 33):
         rect(g, 2, y, 5, y, "g")
     put(g, 5, 33, "r")                               # a red mark on the top paper
     # right arm, red marker
     if not up:
-        rect(g, 24, 16, 26, 30, "W"); rect(g, 24, 30, 26, 31, "s")
+        rect(g, 24, 16, 26, 30, "M"); rect(g, 24, 30, 26, 31, "s")
         rect(g, 25, 32, 25, 36, "r"); put(g, 25, 32, "W")
     else:
-        rect(g, 24, 6, 26, 17, "W"); rect(g, 24, 4, 26, 5, "s")
+        rect(g, 24, 6, 26, 17, "M"); rect(g, 24, 4, 26, 5, "s")
         rect(g, 25, 0, 25, 3, "r"); put(g, 25, 0, "W")
     return outline(g)
 
@@ -178,7 +180,7 @@ GOLEM_SPRITES = quads(golem(0)) + quads(golem(1))
 GOLEM_MAIN = [7] * 8
 # sprite ids 80-91: Prof. Deadline frame A (80-85: top L R, middle L R, bottom L R), frame B (86-91)
 PROF_SPRITES = quads(professor(0)) + quads(professor(1))
-PROF_MAIN = [0] * 12
+PROF_MAIN = [7] * 12
 
 if __name__ == "__main__":
     for f in (0, 1):
