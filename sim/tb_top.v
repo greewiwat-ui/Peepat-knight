@@ -261,7 +261,8 @@ module tb_top;
             btnc = 1; wait_frames(2); btnc = 0; wait_frames(40);
             @(negedge clk);
             dut.u_game.room_idx = 3'd3; dut.u_game.door_dest = 8'hFF;
-            dut.u_game.px[0] = 10'd320; dut.u_game.py[0] = 10'd384;          // a free spot in the meeting room
+            dut.u_game.room_pic_r = 4'd3;                                     // the meeting room
+            dut.u_game.px[0] = 10'd320; dut.u_game.py[0] = 10'd384;          // a free spot in it
             for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
             dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
             dut.u_game.pw1[0] = 3'd4; dut.u_game.pl1[0] = 2'd2; dut.u_game.pslot[0] = 1'b1;
@@ -430,6 +431,29 @@ module tb_top;
             capture(frame + 1);
             wait_frames(3);
             btnl = 0;
+        end else if ($test$plusargs("lab")) begin
+            // screenshot: a fight in the computer lab (picture 8)
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(2);
+            @(negedge clk);
+            dut.u_game.room_pic_r = 4'd8;
+            dut.u_game.px[0] = 10'd288; dut.u_game.py[0] = 10'd384;
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 4'd6; dut.u_game.spawn_tries = 0;
+            t = 0;
+            while (t < 140) begin
+                @(negedge clk); dut.u_game.php[0] = 3'd6;
+                bot_step; wait_frames(1); t = t + 1;
+                if (t == 130) capture(frame + 1);
+            end
+            check(st == 1, "fighting in the computer lab");
+            // the front desk of the middle column stops a knight walking up into it
+            @(negedge clk); dut.u_game.px[0] = 10'd280; dut.u_game.py[0] = 10'd345;
+            btnr = 0; btnl = 0; btnd = 0; btnu = 1;
+            wait_frames(30); btnu = 0;
+            check(dut.u_game.py[0] >= 10'd320, "the desks block the way");
+            wait_frames(2);
         end else if ($test$plusargs("seminar")) begin
             // screenshot: a fight in the seminar room (picture 7)
             #400 rst_n = 1;

@@ -80,6 +80,12 @@ task bot_step;
                     end else begin
                         bot_tx = (bot_s == 1) ? 640 : 0; bot_ty = bot_dy;
                     end
+                end else if (bot_s == 2 && dut.u_game.room_pic == 8) begin
+                    // computer lab: the laptop desk stands right in front of the door,
+                    // so go down the left aisle, along the strip below that desk, then out
+                    if (bot_py < 408) begin bot_tx = 216; bot_ty = 416; end
+                    else if (bot_px < 300 || bot_px > 308) begin bot_tx = 304; bot_ty = 418; end
+                    else begin bot_tx = 304; bot_ty = 470; end
                 end else if (bot_s == 0 || bot_s == 2) begin
                     if (bot_px < 300 || bot_px > 308) begin bot_tx = 304; bot_ty = (dut.u_game.room_pic == 1) ? 272 : (dut.u_game.room_pic == 2) ? 380 :
                                                                                   (dut.u_game.room_pic == 3) ? 392 :

@@ -24,7 +24,7 @@
 //
 // kind: 0 floor, 1 wall, 2 crate, 3 door locked, 4 door open
 module room_map (
-    input  wire [2:0] pic,       // 0 = tile room (unused now), 1-4 = picture room
+    input  wire [3:0] pic,       // 0 = tile room (unused now), 1-8 = picture room
     input  wire [2:0] tpl,
     input  wire [7:0] door_state,
     input  wire [5:0] tx,        // 0..39

@@ -24,7 +24,7 @@ module vga_renderer (
     input  wire [2:0]   room_idx,
     input  wire [1:0]   room_type,
     input  wire [2:0]   room_tpl,
-    input  wire [2:0]   room_pic,      // which room picture, 1..4
+    input  wire [3:0]   room_pic,      // which room picture, 1..8
     input  wire [7:0]   door_state,
     input  wire [7:0]   door_dest,
     input  wire         room_clear,
