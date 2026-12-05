@@ -15,7 +15,7 @@ module bg_rom (
     output reg  [4:0]  q
 );
     localparam integer NPIX = 76800;           // 320 * 240
-    reg [4:0] mem [0:4*NPIX-1];
+    reg [4:0] mem [0:5*NPIX-1];
 `ifdef SIM
     initial $readmemh("src/rooms_bg.mem", mem);
 `else
@@ -27,6 +27,7 @@ module bg_rom (
         3'd2:    base = 19'd76800;
         3'd3:    base = 19'd153600;
         3'd4:    base = 19'd230400;
+        3'd5:    base = 19'd307200;     // boss arena
         default: base = 19'd0;
     endcase
     wire [18:0] addr = base + {3'b0, py, 8'b0} + {5'b0, py, 6'b0} + {10'b0, px};

@@ -248,6 +248,7 @@ module tb_top;
             check(room == 4 && dut.u_game.room_type == 3, "doors after room 1-3 lead to the boss");
             check(dut.u_game.balive,                     "the boss appears");
             check(dut.u_game.boss_k == 2'd1,             "floor 1's boss is the Pizza Golem");
+            check(dut.u_game.room_pic == 3'd5,           "the boss is fought in the open arena (picture 5)");
             capture(frame + 60);
             t = 0;
             while (dut.u_game.balive && st == 1 && t < 3000) begin
@@ -318,6 +319,7 @@ module tb_top;
             @(negedge clk);
             for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
             dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
+            dut.u_game.room_pic_r = 3'd5;                     // the boss arena
             dut.u_game.px[0] = 300; dut.u_game.py[0] = 400;
             dut.u_game.balive = 1; dut.u_game.boss_k = 1; dut.u_game.bx_b = 288; dut.u_game.by_b = 130;
             dut.u_game.bhp = 150; dut.u_game.bmax = 150;

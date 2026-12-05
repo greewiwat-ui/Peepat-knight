@@ -446,7 +446,7 @@ module game_core (
     // A floor is 3 rooms and then the boss.
     reg  [2:0] room_pic_r, pic_n;
     reg  [3:0] avail;
-    localparam [2:0] NPIC = 3'd4;    // number of room pictures
+    localparam [2:0] NPIC = 3'd4;    // number of normal room pictures (5 is the boss arena)
     assign room_pic = room_pic_r;
 
     // =====================================================================
@@ -732,6 +732,7 @@ module game_core (
             // pick the next room at random, not the one we are in
             pic_n = {1'b0, rnd[7:6]} + 3'd1;                    // 1..4
             if (pic_n == room_pic_r) pic_n = (room_pic_r == NPIC) ? 3'd1 : room_pic_r + 3'd1;
+            if (rtype == RT_BOSS) pic_n = 3'd5;                 // bosses are fought in the open arena
             room_pic_r <= pic_n;
             begin
                 // start in a free spot of that room; its only door is at the bottom
@@ -739,7 +740,7 @@ module game_core (
                     px[0] <= 10'd288; py[0] <= 10'd264; px[1] <= 10'd336; py[1] <= 10'd264;
                 end else if (pic_n == 3'd2) begin // lecture hall: centre aisle, behind the benches
                     px[0] <= 10'd288; py[0] <= 10'd376; px[1] <= 10'd328; py[1] <= 10'd376;
-                end else if (pic_n == 3'd3) begin // meeting room: in front of the tables
+                end else if (pic_n == 3'd3 || pic_n == 3'd5) begin // meeting room / arena: front strip
                     px[0] <= 10'd288; py[0] <= 10'd384; px[1] <= 10'd328; py[1] <= 10'd384;
                 end else begin                  // club room: in front of the big table
                     px[0] <= 10'd288; py[0] <= 10'd400; px[1] <= 10'd328; py[1] <= 10'd400;
@@ -1674,7 +1675,7 @@ module game_core (
                             // club room in front of the table
                             ix[free_i] <= 10'd304;
                             iy[free_i] <= (room_pic == 3'd1) ? 10'd240 : (room_pic == 3'd3) ? 10'd120 :
-                                          (room_pic == 3'd4) ? 10'd400 : 10'd150;
+                                          (room_pic == 3'd4) ? 10'd400 : (room_pic == 3'd5) ? 10'd232 : 10'd150;
                             itype[free_i] <= IT_PORTAL;
                             idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
                         end else

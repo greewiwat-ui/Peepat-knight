@@ -115,7 +115,7 @@ def room2_layout():
 # 40 px gap between the rows to walk through (a knight needs 24 px). The
 # knight is drawn over the chairs while he walks there. Screen pixels (640 x 480).
 # --------------------------------------------------------------------------
-def room3_layout():
+def room3_layout(tables=True):
     def solid_at(x, y):
         # back wall with cabinets, side walls slanting out, front wall at y = 440
         if y < 104:
@@ -136,9 +136,10 @@ def room3_layout():
         if x > 584 and 140 <= y <= 424:
             return True
         # the three table tops of each group; the chair rows between them are free
-        for top in (176, 248, 320):
-            if top <= y < top + 32 and (126 <= x <= 304 or 374 <= x <= 556):
-                return True
+        if tables:
+            for top in (176, 248, 320):
+                if top <= y < top + 32 and (126 <= x <= 304 or 374 <= x <= 556):
+                    return True
         return False
     return [[solid_at(cx * 8 + 4, cy * 8 + 4) for cx in range(W)] for cy in range(H)]
 
@@ -192,6 +193,8 @@ ROOMS = [
     ("room2_lecture_hall.png", room2_layout),
     ("room3_meeting_room.png", room3_layout),
     ("room4_club_room.png",    room4_layout),
+    # 5: the boss arena -- the meeting room with its tables taken out (tools/make_arena.py)
+    ("room5_boss_arena.png",   lambda: room3_layout(tables=False)),
 ]
 
 
