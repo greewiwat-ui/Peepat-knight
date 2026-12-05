@@ -400,6 +400,29 @@ module tb_top;
             capture(frame + 1);
             wait_frames(3);
             btnl = 0;
+        end else if ($test$plusargs("field")) begin
+            // screenshot: a fight on the outdoor field (picture 6), two players
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(2);
+            @(negedge clk);
+            dut.u_game.room_pic_r = 3'd6;
+            dut.u_game.px[0] = 10'd288; dut.u_game.py[0] = 10'd384;
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 4'd6; dut.u_game.spawn_tries = 0;
+            t = 0;
+            while (t < 140) begin
+                @(negedge clk); dut.u_game.php[0] = 3'd6;
+                bot_step; wait_frames(1); t = t + 1;
+                if (t == 130) capture(frame + 1);
+            end
+            check(st == 1, "fighting on the outdoor field");
+            // the stage and the slanting fence stop a knight
+            @(negedge clk); dut.u_game.px[0] = 10'd304; dut.u_game.py[0] = 10'd200;
+            btnr = 0; btnl = 0; btnd = 0; btnu = 1;
+            wait_frames(30); btnu = 0;
+            check(dut.u_game.py[0] >= 10'd170, "the stage blocks the way north");
+            wait_frames(2);
         end else if ($test$plusargs("club")) begin
             // screenshot: a fight in the club room
             #400 rst_n = 1;
