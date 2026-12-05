@@ -329,6 +329,7 @@ module tb_top;
                 @(negedge clk); dut.u_game.php[0] = 3'd6; dut.u_game.pinv[0] = 0;
                 if (t % 50 == 0) btnl = !btnl;
                 wait_frames(1); t = t + 1;
+                if (t == 140) dut.u_game.bhp = 60;    // below half HP: the angry face
                 if (t == 22 || t == 60 || t == 130 || t == 150 || t == 200 || t == 250 || t == 300) capture(frame + 1);
             end
             btnl = 0;

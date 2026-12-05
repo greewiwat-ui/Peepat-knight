@@ -95,13 +95,7 @@ def golem(frame):
     put(g, 9, 12, "n"); put(g, 22, 12, "n")
     # glowing core
     rect(g, 14, 16, 17, 18, "o"); rect(g, 15, 17, 16, 17, "y")
-    # head
-    rect(g, 11, 3, 20, 10, "M")
-    rect(g, 12, 2, 19, 2, "M")
-    rect(g, 11, 6, 20, 6, "G")                       # heavy brow
-    rect(g, 12, 7, 14, 7, "y"); rect(g, 17, 7, 19, 7, "y")   # glowing eyes
-    put(g, 13, 7, "o"); put(g, 18, 7, "o")
-    rect(g, 13, 9, 18, 9, "G")                        # mouth slit
+    # (no head: the renderer draws the player's photo face here, see face_rom faces 10 / 11)
     # left arm (hanging, big fist), apart from the body
     rect(g, 3, 12, 6, 21, "M")
     rect(g, 2, 21, 7, 25, "M")

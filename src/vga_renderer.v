@@ -302,10 +302,12 @@ module vga_renderer (
     face_rom u_face0 (.face({1'b0, fsel0}), .row(fy0[4:0]), .col(fxm0), .px(fpx0));
     // Prof. Gravity wears the TA's face (8), angry (9) below half HP
     // TA face at 1.5x (48 x 48 on screen), chin on the collar: row / col = 2/3 of the screen offset
-    wire [9:0] bfy = wy - boss_y + 10'd49, bfx = wx - boss_x - 10'd8;
+    //   Prof. Gravity's chin rests on his collar (49 px above boss_y), the Pizza Golem's on his shoulders (26)
+    wire [9:0] bfy = wy - boss_y + ((boss_kind == 2'd2) ? 10'd49 : 10'd26), bfx = wx - boss_x - 10'd8;
     wire [13:0] bfy_m = bfy[5:0] * 8'd171, bfx_m = bfx[5:0] * 8'd171;   // x*171>>8 == x*2/3 for x < 48
     wire [4:0] bf_row = bfy_m[12:8], bf_col = bfx_m[12:8];
-    wire [3:0] bfs = ({boss_hp, 1'b0} < {1'b0, boss_maxhp}) ? 4'd9 : 4'd8;
+    // TA faces 8 / 9 (Prof. Gravity), golem faces 10 / 11; the angry one below half HP
+    wire [3:0] bfs = ((boss_kind == 2'd2) ? 4'd8 : 4'd10) + (({boss_hp, 1'b0} < {1'b0, boss_maxhp}) ? 4'd1 : 4'd0);
     wire [3:0] bfpx;
     face_rom u_face_b (.face(bfs), .row(bf_row), .col(bf_col), .px(bfpx));
     face_rom u_face1 (.face({1'b0, fsel1}), .row(fy1[4:0]), .col(fxm1), .px(fpx1));
@@ -354,8 +356,8 @@ module vga_renderer (
                 dxc = wx - boss_x;
                 dyc = wy - boss_y;
                 dyt = wy - boss_y + 10'd32;                          // Prof. Gravity is 32 px taller
-                if (boss_alive && boss_kind == 2'd2 && bfx < 48 && bfy < 48 && bfpx != 4'd0) begin
-                    // the TA's photo face on top of the body
+                if (boss_alive && (boss_kind == 2'd2 || boss_kind == 2'd1) && bfx < 48 && bfy < 48 && bfpx != 4'd0) begin
+                    // the photo face (TA / golem) on top of the body
                     h = 1; hface = 1; hfs = bfs; hfpx = bfpx; hfl = boss_flash;
                     hkey = {1'b0, boss_y} + 11'd32;
                 end else if (boss_alive && boss_kind == 2'd2 && dxc < 64 && dyt < 96) begin
