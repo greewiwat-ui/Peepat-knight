@@ -130,49 +130,49 @@ def professor(frame):
     """Prof. Gravity, 32 x 48: a tall lecturer in a long light-grey coat, glasses, grey hair,
     white shirt, dark grey tie, dark brown trousers, brown coat lining; exam papers in his left
     hand, a plain wooden walking cane in his right (frame B: the cane raised).
-    Main colour set 7 (metal): M light grey coat, m its folds."""
+    Coat in fixed greys (g light, G folds); main set 8 (burgundy) for the scarf."""
     g = blank(32, 48)
     up = frame == 1
     # legs and shoes
     rect(g, 11, 39, 14, 45, "B"); rect(g, 17, 39, 20, 45, "B")
     rect(g, 10, 45, 14, 46, "k"); rect(g, 17, 45, 21, 46, "k")
     # long light-grey coat, open at the front over a white shirt and a dark grey tie
-    rect(g, 10, 15, 21, 41, "M")
-    rect(g, 9, 17, 22, 41, "M")
+    rect(g, 10, 15, 21, 41, "g")
+    rect(g, 9, 17, 22, 41, "g")
     rect(g, 13, 15, 18, 28, "W")                      # shirt
     rect(g, 15, 15, 16, 23, "G"); put(g, 15, 24, "G") # tie
     for y in range(15, 29):                           # coat edges along the opening
-        put(g, 12, y, "m"); put(g, 19, y, "m")
+        put(g, 12, y, "G"); put(g, 19, y, "G")
     for y in range(29, 41):                           # the coat hangs open below the waist: brown lining
         put(g, 15, y, "b"); put(g, 16, y, "b")
     put(g, 14, 40, "b"); put(g, 17, 40, "b")
-    rect(g, 10, 33, 12, 33, "m"); rect(g, 19, 33, 21, 33, "m")   # pockets
+    rect(g, 10, 33, 12, 33, "G"); rect(g, 19, 33, 21, 33, "G")   # pockets
     put(g, 20, 18, "r"); put(g, 21, 18, "p")          # pens in the breast pocket
-    rect(g, 20, 19, 21, 19, "m")
+    rect(g, 20, 19, 21, 19, "G")
     # neck and head
     rect(g, 14, 13, 17, 14, "s")
     # (no head: the renderer draws the TA's photo face here, see face_rom faces 8 / 9)
-    # scarf in KMUTT orange and yellow: wrapped round the collar, one striped end hanging in front
-    rect(g, 10, 15, 21, 16, "o")
-    for x in range(10, 22, 3):
-        put(g, x, 15, "y"); put(g, x + 1, 16, "y")
+    # burgundy scarf (main set 8): wrapped round the collar, one end hanging in front, dark knit stripes
+    rect(g, 10, 15, 21, 16, "M")
+    rect(g, 10, 16, 21, 16, "m")
     for y in range(17, 27):
-        rect(g, 17, y, 19, y, "o" if (y // 2) % 2 else "y")
+        rect(g, 17, y, 19, y, "m" if y in (21, 24) else "M")
+    put(g, 19, 17, "m")
     for x in (17, 19):                                # fringe
-        put(g, x, 27, "y")
+        put(g, x, 27, "m")
     # left arm, apart from the coat, holding exam papers
-    rect(g, 5, 16, 7, 30, "M"); rect(g, 5, 30, 7, 31, "s")
+    rect(g, 5, 16, 7, 30, "g"); rect(g, 5, 30, 7, 31, "s")
     rect(g, 1, 28, 6, 35, "W")
     for y in (29, 31, 33):
         rect(g, 2, y, 5, y, "g")
     put(g, 5, 33, "r")                               # a red mark on the top paper
     # right arm and a plain wooden walking cane with a curved handle
     if not up:
-        rect(g, 24, 16, 26, 29, "M"); rect(g, 24, 29, 26, 30, "s")
+        rect(g, 24, 16, 26, 29, "g"); rect(g, 24, 29, 26, 30, "s")
         put(g, 25, 28, "b"); put(g, 26, 27, "b"); put(g, 27, 27, "b"); put(g, 28, 28, "b")   # handle
         rect(g, 28, 29, 28, 45, "b"); put(g, 28, 46, "B")                                     # shaft, tip on the floor
     else:
-        rect(g, 24, 7, 26, 17, "M"); rect(g, 24, 5, 26, 6, "s")
+        rect(g, 24, 7, 26, 17, "g"); rect(g, 24, 5, 26, 6, "s")
         put(g, 25, 4, "b"); put(g, 26, 3, "b"); put(g, 27, 3, "b"); put(g, 28, 4, "b")       # handle in the raised hand
         rect(g, 28, 5, 28, 20, "b"); put(g, 28, 21, "B")                                      # cane lifted up
     return outline(g)
@@ -183,7 +183,7 @@ GOLEM_SPRITES = quads(golem(0)) + quads(golem(1))
 GOLEM_MAIN = [7] * 8
 # sprite ids 80-91: Prof. Deadline frame A (80-85: top L R, middle L R, bottom L R), frame B (86-91)
 PROF_SPRITES = quads(professor(0)) + quads(professor(1))
-PROF_MAIN = [7] * 12
+PROF_MAIN = [8] * 12
 
 if __name__ == "__main__":
     for f in (0, 1):

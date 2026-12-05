@@ -3,31 +3,33 @@
 // main colour set chosen per object (main_sel).
 module palette (
     input  wire [3:0]  idx,
-    input  wire [2:0]  main_sel,
+    input  wire [3:0]  main_sel,
     output reg  [11:0] rgb
 );
     always @* begin
         case (idx)
             4'd1: case (main_sel)
-                3'd0: rgb = 12'h236; // student tie
-                3'd1: rgb = 12'h69B; // shop shirt
-                3'd2: rgb = 12'hDB8; // resistor
-                3'd3: rgb = 12'hEC3; // op-amp
-                3'd4: rgb = 12'h35B; // capacitor
-                3'd5: rgb = 12'hF44; // LED / PCB
-                3'd6: rgb = 12'h3BA; // boss
-                3'd7: rgb = 12'hBBC; // metal
+                4'd0: rgb = 12'h236; // student tie
+                4'd1: rgb = 12'h69B; // shop shirt
+                4'd2: rgb = 12'hDB8; // resistor
+                4'd3: rgb = 12'hEC3; // op-amp
+                4'd4: rgb = 12'h35B; // capacitor
+                4'd5: rgb = 12'hF44; // LED / PCB
+                4'd6: rgb = 12'h3BA; // boss
+                4'd7: rgb = 12'hBBC; // metal
+                4'd8: rgb = 12'h823; // burgundy
                 default: rgb = 12'hFFF;
             endcase
             4'd2: case (main_sel)
-                3'd0: rgb = 12'h124;
-                3'd1: rgb = 12'h357;
-                3'd2: rgb = 12'h974;
-                3'd3: rgb = 12'h962;
-                3'd4: rgb = 12'h128;
-                3'd5: rgb = 12'hA12;
-                3'd6: rgb = 12'h176;
-                3'd7: rgb = 12'h778;
+                4'd0: rgb = 12'h124;
+                4'd1: rgb = 12'h357;
+                4'd2: rgb = 12'h974;
+                4'd3: rgb = 12'h962;
+                4'd4: rgb = 12'h128;
+                4'd5: rgb = 12'hA12;
+                4'd6: rgb = 12'h176;
+                4'd7: rgb = 12'h778;
+                4'd8: rgb = 12'h512;
                 default: rgb = 12'h888;
             endcase
             4'd3: rgb = 12'h112;

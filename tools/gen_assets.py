@@ -36,6 +36,7 @@ MAINS = [
     ("LED / PCB", 0xF44, 0xA12),   # red LED dome; also the Nexys A7 board's red PCB
     ("boss",      0x3BA, 0x176),
     ("metal",     0xBBC, 0x778),
+    ("burgundy",  0x823, 0x512),   # set 8: Prof. Gravity's scarf (his coat is drawn in fixed greys g / G)
 ]
 
 SPRITES = [
@@ -839,19 +840,19 @@ def gen_palette():
          "// main colour set chosen per object (main_sel).",
          "module palette (",
          "    input  wire [3:0]  idx,",
-         "    input  wire [2:0]  main_sel,",
+         "    input  wire [3:0]  main_sel,",
          "    output reg  [11:0] rgb",
          ");",
          "    always @* begin",
          "        case (idx)"]
     o.append("            4'd1: case (main_sel)")
     for i, (n, a, b) in enumerate(MAINS):
-        o.append(f"                3'd{i}: rgb = 12'h{a:03X}; // {n}")
+        o.append(f"                4'd{i}: rgb = 12'h{a:03X}; // {n}")
     o.append("                default: rgb = 12'hFFF;")
     o.append("            endcase")
     o.append("            4'd2: case (main_sel)")
     for i, (n, a, b) in enumerate(MAINS):
-        o.append(f"                3'd{i}: rgb = 12'h{b:03X};")
+        o.append(f"                4'd{i}: rgb = 12'h{b:03X};")
     o.append("                default: rgb = 12'h888;")
     o.append("            endcase")
     for k, v in FIXED.items():

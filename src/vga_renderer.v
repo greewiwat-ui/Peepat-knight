@@ -280,9 +280,9 @@ module vga_renderer (
     // candidate list: 0-1 knights, 2-9 enemies, 10 boss. Keep the two front-most hits.
     reg        c1_hit, c2_hit;
     reg [6:0]  c1_id, c2_id;  reg [3:0] c1_row, c1_col, c2_row, c2_col;
-    reg [2:0]  c1_main, c2_main; reg c1_flash, c2_flash;
+    reg [3:0]  c1_main, c2_main; reg c1_flash, c2_flash;
     reg [10:0] c1_key, c2_key;
-    reg        h; reg [6:0] hid; reg [3:0] hrow, hcol; reg [2:0] hmain; reg hfl; reg [10:0] hkey;
+    reg        h; reg [6:0] hid; reg [3:0] hrow, hcol; reg [3:0] hmain; reg hfl; reg [10:0] hkey;
     reg        hface; reg [3:0] hfs; reg [3:0] hfpx;
     reg        c1_face, c2_face; reg [3:0] c1_fs, c2_fs; reg [3:0] c1_fpx, c2_fpx;
     // each hero's head is a pixelated photo of that player (face_rom): 32x32, drawn from 16 px
@@ -358,7 +358,7 @@ module vga_renderer (
                 end else if (boss_alive && boss_kind == 2'd2 && dxc < 64 && dyt < 96) begin
                     // 32x48 at 2x: six 16x16 parts per frame (rows of L R), ids 80-85 (A) / 86-91 (B)
                     h = 1; hid = 7'd80 + (frame_cnt[4] ? 7'd6 : 7'd0) + {4'b0, dyt[6:5], 1'b0} + {6'b0, dxc[5]};
-                    hrow = dyt[4:1]; hcol = dxc[4:1]; hmain = 3'd7; hfl = boss_flash;   // grey coat
+                    hrow = dyt[4:1]; hcol = dxc[4:1]; hmain = 4'd8; hfl = boss_flash;   // burgundy scarf (coat in fixed greys)
                     hkey = {1'b0, boss_y} + 11'd32;
                 end else if (boss_alive && boss_kind != 2'd2 && dxc < 64 && dyc < 64) begin
                     // 32x32 boss at 2x: four 16x16 parts per frame (TL TR BL BR, frame A then B)
@@ -973,7 +973,7 @@ module vga_renderer (
     reg        a_active; reg [9:0] a_x, a_y; reg [1:0] a_state;
     reg [11:0] a_tile; reg a_shadow;
     reg        a_pic;
-    reg        a_c1, a_c2; reg [6:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [2:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
+    reg        a_c1, a_c2; reg [6:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [3:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
     reg        a_c1face, a_c2face; reg [3:0] a_c1fs, a_c2fs; reg [3:0] a_c1fpx, a_c2fpx;
     reg        a_w; reg [6:0] a_wid; reg [3:0] a_wr, a_wc;
     reg        a_it; reg [6:0] a_itid; reg [3:0] a_itr, a_itc; reg a_itdim;
