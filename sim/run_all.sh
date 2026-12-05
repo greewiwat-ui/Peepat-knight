@@ -16,6 +16,9 @@ iverilog -g2005 -Isim -o sim/tb_kbd.vvp sim/tb_ps2_keyboard.v src/ps2_keyboard.v
 echo "== levels (EXP / outfits) =="
 iverilog -g2005 -o sim/tb_lv.vvp sim/tb_levels.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_lv.vvp
 
+echo "== new monsters (NAND, D flip-flop, 7-segment, MUX, diode, battery, transistor) =="
+iverilog -g2005 -o sim/tb_m2.vvp sim/tb_monsters.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_m2.vvp
+
 echo "== enemy AI =="
 iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_ai.vvp
 
@@ -27,6 +30,7 @@ verilator --binary --timing -DSIM -O3 -Wno-fatal -Wno-lint -Wno-style \
 ./obj_dir/Vtb_top +gameover
 ./obj_dir/Vtb_top +boss
 ./obj_dir/Vtb_top +zoo
+./obj_dir/Vtb_top +monsters2
 
 echo "== frames -> PNG =="
 for f in sim/out/*.txt; do python3 sim/vga_to_png.py "$f"; done

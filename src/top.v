@@ -89,7 +89,8 @@ module top #(
     wire [3:0]   p_wlv;
     wire [79:0]  e_x, e_y;
     wire [7:0]   e_alive, e_flash, e_summon, e_left;
-    wire [23:0]  e_type;
+    wire [31:0]  e_type;      // 4 bits per enemy
+    wire [15:0]  e_aux;       // 2 bits per enemy (7-seg digit, transistor ON)
     wire [9:0]   boss_x, boss_y;
     wire         boss_alive, boss_flash;
     wire [7:0]   boss_hp, boss_maxhp;
@@ -121,7 +122,7 @@ module top #(
         .p_en_flat(p_en), .p_dir_flat(p_dir), .p_left_flat(p_left), .p_move_flat(p_move),
         .p_blink_flat(p_blink), .p_wpn_flat(p_wpn), .p_wlv_flat(p_wlv), .p_wpn2_flat(p_wpn2), .p_muz_flat(p_muz),
         .p_form_flat(p_form), .exp_out(team_exp), .p_tr_flat(p_tr),
-        .e_x_flat(e_x), .e_y_flat(e_y), .e_alive_flat(e_alive), .e_type_flat(e_type),
+        .e_x_flat(e_x), .e_y_flat(e_y), .e_alive_flat(e_alive), .e_type_flat(e_type), .e_aux_flat(e_aux),
         .e_flash_flat(e_flash), .e_summon_flat(e_summon), .e_left_flat(e_left),
         .boss_x(boss_x), .boss_y(boss_y), .boss_alive(boss_alive), .boss_hp(boss_hp),
         .boss_maxhp(boss_maxhp), .boss_flash(boss_flash),
@@ -146,7 +147,7 @@ module top #(
         .p_en_flat(p_en), .p_dir_flat(p_dir), .p_left_flat(p_left), .p_move_flat(p_move),
         .p_blink_flat(p_blink), .p_wpn_flat(p_wpn), .p_wlv_flat(p_wlv), .p_wpn2_flat(p_wpn2), .p_muz_flat(p_muz),
         .p_form_flat(p_form), .exp_in(team_exp), .p_tr_flat(p_tr),
-        .e_x_flat(e_x), .e_y_flat(e_y), .e_alive_flat(e_alive), .e_type_flat(e_type),
+        .e_x_flat(e_x), .e_y_flat(e_y), .e_alive_flat(e_alive), .e_type_flat(e_type), .e_aux_flat(e_aux),
         .e_flash_flat(e_flash), .e_summon_flat(e_summon), .e_left_flat(e_left),
         .boss_x(boss_x), .boss_y(boss_y), .boss_alive(boss_alive), .boss_hp(boss_hp),
         .boss_maxhp(boss_maxhp), .boss_flash(boss_flash),

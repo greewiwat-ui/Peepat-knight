@@ -309,6 +309,35 @@ module tb_top;
             check(dut.u_game.pform[0] == 2, "the hero reached LV3 (graduation gown)");
             check(dut.u_game.room_clear, "all five component types beaten");
             $display("      cleared after %0d frames, score %h", t, score);
+        end else if ($test$plusargs("monsters2")) begin
+            // the seven new circuit / digital monsters in one room (NAND, D flip-flop, 7-segment,
+            // MUX, diode, battery, transistor): screenshots, then the bot clears the room
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0;
+            wait_frames(45);
+            @(negedge clk);
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
+            for (t = 0; t < 7; t = t + 1) begin
+                dut.u_game.ealive[t] = 1; dut.u_game.espawn[t] = 0;
+                dut.u_game.etype[t]  = 5 + t;
+                dut.u_game.ehp[t]    = 6;
+                dut.u_game.ecd[t]    = 40 + 9 * t;
+                dut.u_game.ed16[t]   = 0;
+                dut.u_game.ex[t]     = 40 + 82 * t; dut.u_game.ey[t] = 400;
+            end
+            wait_frames(2);
+            capture(frame + 1);
+            wait_frames(3);
+            t = 0;
+            while (!dut.u_game.room_clear && st == 1 && t < 3000) begin
+                @(negedge clk); dut.u_game.php[0] = 3'd6;
+                bot_step; wait_frames(1); t = t + 1;
+                if (t == 25 || t == 60 || t == 140) capture(frame + 1);
+            end
+            check(dut.u_game.room_clear, "all seven new monster types beaten");
+            $display("      cleared after %0d frames, score %h", t, score);
         end else if ($test$plusargs("gap")) begin
             // screenshot: the hero walking between the chair rows of the meeting room
             #400 rst_n = 1;

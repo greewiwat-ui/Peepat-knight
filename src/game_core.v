@@ -78,7 +78,8 @@ module game_core (
     // ---- enemies ----
     output wire [79:0] e_x_flat, e_y_flat,
     output wire [7:0]  e_alive_flat,
-    output wire [23:0] e_type_flat,     // 3 bits per enemy
+    output wire [31:0] e_type_flat,     // 4 bits per enemy
+    output wire [15:0] e_aux_flat,      // 2 bits per enemy: 7-seg digit (0='3' 1='2' 2='1'), transistor ON
     output wire [7:0]  e_flash_flat,
     output wire [7:0]  e_summon_flat,  // still appearing from the summoning circle
     output wire [7:0]  e_left_flat,
@@ -153,11 +154,16 @@ module game_core (
     reg       xp_own;           // who fired the fireball that is exploding
     // enemies
     reg [9:0] ex [0:NE-1];  reg [9:0] ey [0:NE-1];
-    // enemies are circuit components:
+    // enemies are circuit / digital components:
     //   0 resistor  (hops at you)            1 op-amp  (keeps away, shoots)
     //   2 capacitor (slow, tough, discharges a ring)   3 LED (flits about)
     //   4 Nexys A7 board (slow, tough, fires a 3-way spread)
-    reg [2:0] etype [0:NE-1];
+    //   5 NAND gate (fires 2 bullets at once)          6 D flip-flop (teleports on its clock, then shoots)
+    //   7 7-segment display (counts 3-2-1, then a 5-way burst)
+    //   8 MUX (fires a big bullet; the direction steps like a select line)
+    //   9 diode (dashes one way, bounces off walls)   10 battery (runs at you, then explodes)
+    //  11 transistor (switches OFF: can't be hurt / ON: walks and shoots)
+    reg [3:0] etype [0:NE-1];
     reg [4:0] ehp [0:NE-1];
     reg       ealive [0:NE-1];
     reg [4:0] espawn [0:NE-1];  // summoning frames left
@@ -339,8 +345,71 @@ module game_core (
     //   LV1 student uniform -> LV2 shop jacket at 12 EXP -> LV3 graduation gown at 60 EXP
     localparam [7:0] EXP_LV2 = 8'd12, EXP_LV3 = 8'd60;
     // EXP for a kill: resistor/LED 1, op-amp 2, capacitor 3, Nexys A7 5
-    function [5:0] xp_of(input [2:0] t);
-        xp_of = (t == 3'd4) ? 6'd5 : (t == 3'd2) ? 6'd3 : (t == 3'd1) ? 6'd2 : 6'd1;
+    function [5:0] xp_of(input [3:0] t);
+        case (t)
+            4'd0, 4'd3, 4'd10:       xp_of = 6'd1;   // resistor, LED, battery
+            4'd1, 4'd5, 4'd9:        xp_of = 6'd2;   // op-amp, NAND gate, diode
+            4'd4:                    xp_of = 6'd5;   // Nexys A7
+            default:                 xp_of = 6'd3;   // capacitor, D flip-flop, 7-segment, MUX, transistor
+        endcase
+    endfunction
+    // score for a kill (the first five keep their old values)
+    function [5:0] pts_of(input [3:0] t);
+        pts_of = (t == 4'd4) ? 6'd5 : (t == 4'd2) ? 6'd3 : (t <= 4'd3) ? 6'd1 : xp_of(t);
+    endfunction
+    function [4:0] hp_of(input [3:0] t);
+        case (t)
+            4'd0: hp_of = 5'd4;   4'd1: hp_of = 5'd5;   4'd2: hp_of = 5'd14;  4'd3: hp_of = 5'd3;
+            4'd4: hp_of = 5'd12;  4'd5: hp_of = 5'd6;   4'd6: hp_of = 5'd5;   4'd7: hp_of = 5'd8;
+            4'd8: hp_of = 5'd7;   4'd9: hp_of = 5'd4;   4'd10: hp_of = 5'd3;  default: hp_of = 5'd8;
+        endcase
+    endfunction
+    // colour of the sparks when it dies
+    function [3:0] spark_of(input [3:0] t);
+        case (t)
+            4'd0: spark_of = 4'd4;  4'd1: spark_of = 4'd6;  4'd2: spark_of = 4'd3;  4'd5: spark_of = 4'd14;
+            4'd6: spark_of = 4'd15; 4'd7: spark_of = 4'd8;  4'd8: spark_of = 4'd13; 4'd10: spark_of = 4'd13;
+            4'd11: spark_of = 4'd7; default: spark_of = 4'd6;
+        endcase
+    endfunction
+    // which monsters appear (16 slots each, picked by a random 4-bit number)
+    //   tier 0: floor 1, first rooms   tier 1: rest of floor 1   tier 2: floor 2   tier 3: floor 3+
+    function [3:0] pick_type(input [1:0] tier, input [3:0] r);
+        case (tier)
+            2'd0: case (r)
+                4'd0, 4'd1, 4'd2, 4'd3, 4'd4: pick_type = 4'd0;         // resistor
+                4'd5, 4'd6, 4'd7, 4'd8:       pick_type = 4'd3;         // LED
+                4'd9, 4'd10, 4'd11:           pick_type = 4'd5;         // NAND gate
+                default:                      pick_type = 4'd9;         // diode
+            endcase
+            2'd1: case (r)
+                4'd0, 4'd1, 4'd2:   pick_type = 4'd0;
+                4'd3, 4'd4:         pick_type = 4'd3;
+                4'd5, 4'd6:         pick_type = 4'd1;                   // op-amp
+                4'd7, 4'd8:         pick_type = 4'd5;
+                4'd9:               pick_type = 4'd9;
+                4'd10, 4'd11:       pick_type = 4'd10;                  // battery
+                4'd12, 4'd13:       pick_type = 4'd7;                   // 7-segment
+                4'd14:              pick_type = 4'd8;                   // MUX
+                default:            pick_type = 4'd4;                   // Nexys A7
+            endcase
+            2'd2: case (r)
+                4'd0:  pick_type = 4'd0;   4'd1:  pick_type = 4'd1;   4'd2:  pick_type = 4'd3;
+                4'd3:  pick_type = 4'd2;   4'd4:  pick_type = 4'd5;   4'd5:  pick_type = 4'd6;
+                4'd6:  pick_type = 4'd8;   4'd7:  pick_type = 4'd10;  4'd8:  pick_type = 4'd9;
+                4'd9:  pick_type = 4'd7;   4'd10: pick_type = 4'd11;  4'd11: pick_type = 4'd1;
+                4'd12: pick_type = 4'd2;   4'd13: pick_type = 4'd6;   4'd14: pick_type = 4'd11;
+                default: pick_type = 4'd4;
+            endcase
+            default: case (r)
+                4'd0:  pick_type = 4'd1;   4'd1:  pick_type = 4'd2;   4'd2:  pick_type = 4'd4;
+                4'd3:  pick_type = 4'd5;   4'd4:  pick_type = 4'd6;   4'd5:  pick_type = 4'd7;
+                4'd6:  pick_type = 4'd8;   4'd7:  pick_type = 4'd9;   4'd8:  pick_type = 4'd10;
+                4'd9:  pick_type = 4'd11;  4'd10: pick_type = 4'd6;   4'd11: pick_type = 4'd8;
+                4'd12: pick_type = 4'd11;  4'd13: pick_type = 4'd7;   4'd14: pick_type = 4'd2;
+                default: pick_type = 4'd3;
+            endcase
+        endcase
     endfunction
     function [2:0] level_of(input [7:0] e);
         level_of = (e >= EXP_LV3) ? 3'd2 : (e >= EXP_LV2) ? 3'd1 : 3'd0;
@@ -548,10 +617,12 @@ module game_core (
     reg  signed [4:0] vx, vy;
     reg  [2:0] sp;
     reg  [5:0] sx, sy;
-    reg  [2:0] ntype;
+    reg  [3:0] ntype;
     reg  [4:0] kdmg;                    // damage being dealt
     reg  [2:0] nw; reg [1:0] nl;        // weapon item contents
     reg  [2:0] m3;
+    reg  [3:0] m4;
+    reg  [10:0] ttx, tty;               // D flip-flop teleport target
     reg  [3:0] wave_n;
     reg        go_v; reg [1:0] go_side;
 
@@ -589,15 +660,16 @@ module game_core (
     task hurt_enemy(input [2:0] e, input [4:0] d, input who);   // who: the player who hit it
         begin
             eflash[e] <= 3'd4;
-            if (ehp[e] <= d) begin
+            if (etype[e] == 4'd11 && !(frame_cnt[7] ^ e[0])) begin
+                ev_hit <= 1'b1;                    // a switched-OFF transistor: the shot bounces off
+            end else if (ehp[e] <= d) begin
                 ealive[e] <= 1'b0;
-                add_pts = add_pts + ((etype[e] == 3'd4) ? 6'd5 : (etype[e] == 3'd2) ? 6'd3 : 6'd1);
+                add_pts = add_pts + pts_of(etype[e]);
                 // EXP goes to the player whose shot made the kill
                 if (who) add_xp1 = add_xp1 + xp_of(etype[e]);
                 else     add_xp0 = add_xp0 + xp_of(etype[e]);
-                push_burst(ex[e] + 10'd16, ey[e] + 10'd16, 2'd0,
-                           (etype[e] == 3'd0) ? 4'd4 : (etype[e] == 3'd1) ? 4'd6 :
-                           (etype[e] == 3'd2) ? 4'd3 : 4'd6, (etype[e] == 3'd4) ? 4'd12 : 4'd8);
+                push_burst(ex[e] + 10'd16, ey[e] + 10'd16, 2'd0, spark_of(etype[e]),
+                           (etype[e] == 4'd4) ? 4'd12 : 4'd8);
                 ev_kill <= 1'b1;
                 // drops: energy orb 3/4 of the time, sometimes a heart
                 if (has_i && rnd[6:5] != 2'd0) begin
@@ -866,24 +938,18 @@ module game_core (
                         end
                     end else begin
                         if (!blocked) begin
-                            m3 = rnd[13:11];
-                            // which components appear: resistors and LEDs first, then op-amps,
-                            // capacitors and the odd Nexys A7 board as the floors go on
-                            if (floor_n == 4'd1 && room_idx <= 3'd2) ntype = (m3 >= 3'd5) ? 3'd3 : 3'd0;
-                            else if (floor_n == 4'd1) ntype = (m3 <= 3'd2) ? 3'd0 : (m3 <= 3'd4) ? 3'd3 :
-                                                              (m3 <= 3'd6 || room_idx < 3'd3) ? 3'd1 : 3'd4;
-                            else if (floor_n == 4'd2) ntype = (m3 <= 3'd1) ? 3'd0 : (m3 <= 3'd3) ? 3'd1 :
-                                                              (m3 == 3'd4) ? 3'd3 : (m3 <= 3'd6) ? 3'd2 : 3'd4;
-                            else                      ntype = (m3 == 3'd7) ? 3'd4 : {1'b0, m3[2:1]};
+                            m4 = rnd[14:11];
+                            // which components appear: easy ones first, the tougher ones as the floors go on
+                            ntype = pick_type((floor_n == 4'd1 && room_idx <= 3'd2) ? 2'd0 :
+                                              (floor_n == 4'd1) ? 2'd1 : (floor_n == 4'd2) ? 2'd2 : 2'd3, m4);
                             ex[idx[2:0]] <= cx; ey[idx[2:0]] <= cy;
                             etype[idx[2:0]] <= ntype;
-                            ehp[idx[2:0]] <= ((ntype == 3'd0) ? 5'd4 : (ntype == 3'd1) ? 5'd5 : (ntype == 3'd2) ? 5'd14 :
-                                              (ntype == 3'd4) ? 5'd12 : 5'd3)
-                                             + {floor_n[2:0] - 3'd1, 1'b0};
+                            ehp[idx[2:0]] <= hp_of(ntype) + {floor_n[2:0] - 3'd1, 1'b0};
                             espawn[idx[2:0]] <= 5'd30;
                             ecd[idx[2:0]] <= 7'd60 + {2'b0, rnd[4:0]};
                             eflash[idx[2:0]] <= 0; edet[idx[2:0]] <= 0; eblk[idx[2:0]] <= 0;
-                            ed16[idx[2:0]] <= rnd[15:12];
+                            ed16[idx[2:0]] <= (ntype == 4'd10) ? 4'd0 : rnd[15:12];   // battery: fuse not lit
+                            eleft[idx[2:0]] <= rnd[3];
                             ealive[idx[2:0]] <= 1'b1;
                             idx <= idx + 1'b1;
                             spawn_left <= spawn_left - 1'b1;
@@ -1065,23 +1131,34 @@ module game_core (
                         espawn[idx[2:0]] <= espawn[idx[2:0]] - 1'b1;    // still being summoned
                         next_obj(NE - 1, PH_BOSS);
                     end else case (sub)
-                    3'd0: begin
+                    3'd0: if (etype[idx[2:0]] == 4'd6 && ecd[idx[2:0]] == 0) begin
+                        // D flip-flop clock edge: try to appear near the target knight
+                        ttx = {1'b0, px[tgt]} + (rnd[0] ? (11'd64 + {5'b0, rnd[6:1]}) : -(11'd64 + {5'b0, rnd[6:1]}));
+                        tty = {1'b0, py[tgt]} + (rnd[7] ? (11'd32 + {6'b0, rnd[11:8], 1'b0}) : -(11'd32 + {6'b0, rnd[11:8], 1'b0}));
+                        if (ttx[10] || ttx < 11'd24) ttx = 11'd24; else if (ttx > 11'd584) ttx = 11'd584;
+                        if (tty[10] || tty < 11'd48) tty = 11'd48; else if (tty > 11'd408) tty = 11'd408;
+                        cx <= ttx[9:0]; cy <= tty[9:0]; csz <= 0;
+                        sub <= 3'd4;
+                    end else begin
                         if (eflash[idx[2:0]] != 0) eflash[idx[2:0]] <= eflash[idx[2:0]] - 1'b1;
                         case (etype[idx[2:0]])
-                            3'd0:    sp = (floor_n >= 4'd2 && frame_cnt[0]) ? 3'd2 : 3'd1;   // resistor
-                            3'd1:    sp = (frame_cnt[1:0] == 2'd0) ? 3'd1 : 3'd0;            // op-amp
-                            3'd2:    sp = frame_cnt[0] ? 3'd1 : 3'd0;                        // capacitor
-                            3'd4:    sp = (frame_cnt[1:0] == 2'd0) ? 3'd1 : 3'd0;            // Nexys A7
-                            default: sp = 3'd2;                                              // LED
+                            4'd0:    sp = (floor_n >= 4'd2 && frame_cnt[0]) ? 3'd2 : 3'd1;   // resistor
+                            4'd1:    sp = (frame_cnt[1:0] == 2'd0) ? 3'd1 : 3'd0;            // op-amp
+                            4'd2, 4'd5, 4'd8: sp = frame_cnt[0] ? 3'd1 : 3'd0;               // capacitor, NAND, MUX
+                            4'd4, 4'd7: sp = (frame_cnt[1:0] == 2'd0) ? 3'd1 : 3'd0;         // Nexys A7, 7-segment
+                            4'd6:    sp = 3'd0;                                              // D flip-flop never walks
+                            4'd10:   sp = 3'd2;                                              // battery runs
+                            4'd11:   sp = (frame_cnt[7] ^ idx[0]) ? {2'b0, frame_cnt[0]} : 3'd0;  // transistor: only when ON
+                            default: sp = 3'd2;                                              // LED (diode: below)
                         endcase
                         // chase the target knight
                         vx = (tdx >  11'sd1) ?  $signed({2'b0, sp}) : (tdx < -11'sd1) ? -$signed({2'b0, sp}) : 5'sd0;
                         vy = (tdy >  11'sd1) ?  $signed({2'b0, sp}) : (tdy < -11'sd1) ? -$signed({2'b0, sp}) : 5'sd0;
-                        if (etype[idx[2:0]] == 3'd1 &&
+                        if (etype[idx[2:0]] == 4'd1 &&
                             absdiff({1'b0, ex[idx[2:0]]}, {1'b0, px[tgt]}) + absdiff({1'b0, ey[idx[2:0]]}, {1'b0, py[tgt]}) < 11'd150) begin
                             vx = -vx; vy = -vy;                    // op-amps keep their distance
                         end
-                        if (etype[idx[2:0]] == 3'd3) begin
+                        if (etype[idx[2:0]] == 4'd3) begin
                             // LEDs flit about: fly in a direction, turn every ~1/3 s
                             if (ecd[idx[2:0]] == 0) begin
                                 ed16[idx[2:0]] <= aim16(tdx, tdy) + {{2{rnd[1]}}, rnd[1:0]} + {3'b0, rnd[2]};
@@ -1089,6 +1166,24 @@ module game_core (
                             end else ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
                             vx = ux(ed16[idx[2:0]]) >>> 2;
                             vy = uy(ed16[idx[2:0]]) >>> 2;
+                        end else if (etype[idx[2:0]] == 4'd9) begin
+                            // diode: dash straight along X; between dashes, line up with the target
+                            if (ecd[idx[2:0]] != 0) begin
+                                ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
+                                if (ecd[idx[2:0]] == 7'd1) eleft[idx[2:0]] <= (tdx < 0);
+                                vx = 5'sd0;
+                                vy = (tdy > 11'sd2) ? 5'sd1 : (tdy < -11'sd2) ? -5'sd1 : 5'sd0;
+                            end else begin
+                                vx = eleft[idx[2:0]] ? -5'sd3 : 5'sd3;
+                                vy = 5'sd0;
+                            end
+                        end else if (etype[idx[2:0]] == 4'd10 && ed16[idx[2:0]] != 0) begin
+                            // battery with a lit fuse: stand still and blink, then blow up (below)
+                            vx = 5'sd0; vy = 5'sd0;
+                            if (frame_cnt[0]) ed16[idx[2:0]] <= ed16[idx[2:0]] - 1'b1;
+                            eflash[idx[2:0]] <= frame_cnt[2] ? 3'd2 : 3'd0;
+                        end else if (etype[idx[2:0]] == 4'd6) begin
+                            vx = 5'sd0; vy = 5'sd0;
                         end else if (edet[idx[2:0]] != 0) begin
                             // wall following: keep pushing on one axis, slide on the other
                             if (sp == 3'd0) sp = 3'd1;
@@ -1115,9 +1210,13 @@ module game_core (
                     3'd2: begin
                         if (!blocked) ey[idx[2:0]] <= cy;
                         // LEDs bounce off walls
-                        if (etype[idx[2:0]] == 3'd3 && (xblk || blocked)) ecd[idx[2:0]] <= 0;
-                        // stuck behind crates? follow the wall (everything except LEDs)
-                        if (etype[idx[2:0]] != 3'd3) begin
+                        if (etype[idx[2:0]] == 4'd3 && (xblk || blocked)) ecd[idx[2:0]] <= 0;
+                        // diodes turn round at a wall, pause and line up again
+                        if (etype[idx[2:0]] == 4'd9 && xblk) begin
+                            ecd[idx[2:0]] <= 7'd18; eleft[idx[2:0]] <= !eleft[idx[2:0]];
+                        end
+                        // stuck behind crates? follow the wall (not LEDs, diodes or D flip-flops)
+                        if (etype[idx[2:0]] != 4'd3 && etype[idx[2:0]] != 4'd9 && etype[idx[2:0]] != 4'd6) begin
                             if (xblk || (blocked && cy != ey[idx[2:0]]))
                                 eblk[idx[2:0]] <= (eblk[idx[2:0]] == 6'd63) ? 6'd63 : eblk[idx[2:0]] + 1'b1;
                             else
@@ -1140,12 +1239,27 @@ module game_core (
                             end
                         end
                         // touching a knight hurts (capacitors and boards hit harder)
-                        if (touch0) hurt0 = (etype[idx[2:0]] == 3'd2 || etype[idx[2:0]] == 3'd4) ? 2'd2 : 2'd1;
-                        if (touch1) hurt1 = (etype[idx[2:0]] == 3'd2 || etype[idx[2:0]] == 3'd4) ? 2'd2 : 2'd1;
+                        if (touch0) hurt0 = (etype[idx[2:0]] == 4'd2 || etype[idx[2:0]] == 4'd4) ? 2'd2 : 2'd1;
+                        if (touch1) hurt1 = (etype[idx[2:0]] == 4'd2 || etype[idx[2:0]] == 4'd4) ? 2'd2 : 2'd1;
+                        // battery: light the fuse next to a knight; blow up when it runs out
+                        if (etype[idx[2:0]] == 4'd10) begin
+                            if (ed16[idx[2:0]] == 0 &&
+                                absdiff({1'b0, ex[idx[2:0]]}, {1'b0, px[tgt]}) + absdiff({1'b0, ey[idx[2:0]]}, {1'b0, py[tgt]}) < 11'd52)
+                                ed16[idx[2:0]] <= 4'd15;                   // ~1/2 s fuse
+                            else if (ed16[idx[2:0]] == 4'd1) begin
+                                ealive[idx[2:0]] <= 1'b0;                  // no EXP: it blew itself up
+                                push_burst(ex[idx[2:0]] + 10'd16, ey[idx[2:0]] + 10'd16, 2'd2, 4'd9, 4'd15);
+                                shake_t <= 4'd8; ev_boom <= 1'b1;
+                                if (palive[0] && absdiff({1'b0, ex[idx[2:0]]}, {1'b0, px[0]}) + absdiff({1'b0, ey[idx[2:0]]}, {1'b0, py[0]}) < 11'd64)
+                                    hurt0 = 2'd2;
+                                if (two_p && palive[1] && absdiff({1'b0, ex[idx[2:0]]}, {1'b0, px[1]}) + absdiff({1'b0, ey[idx[2:0]]}, {1'b0, py[1]}) < 11'd64)
+                                    hurt1 = 2'd2;
+                            end
+                        end
                         // ranged attacks
                         sh_en <= 1'b1; sh_big <= 1'b0;
                         sh_x  <= ex[idx[2:0]] + 10'd12; sh_y <= ey[idx[2:0]] + 10'd12;
-                        if (etype[idx[2:0]] == 3'd1) begin                 // op-amp: aimed shot (3-way later)
+                        if (etype[idx[2:0]] == 4'd1) begin                 // op-amp: aimed shot (3-way later)
                             if (ecd[idx[2:0]] == 0) begin
                                 sh_n    <= (floor_n >= 4'd2) ? 5'd3 : 5'd1;
                                 sh_dir  <= aim16(tdx, tdy) - ((floor_n >= 4'd2) ? 4'd1 : 4'd0);
@@ -1156,7 +1270,7 @@ module game_core (
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
                                 next_obj(NE - 1, PH_BOSS);
                             end
-                        end else if (etype[idx[2:0]] == 3'd4) begin        // Nexys A7: 3-way spread, always
+                        end else if (etype[idx[2:0]] == 4'd4) begin        // Nexys A7: 3-way spread, always
                             if (ecd[idx[2:0]] == 0) begin
                                 sh_n    <= 5'd3;
                                 sh_dir  <= aim16(tdx, tdy) - 4'd1;
@@ -1167,7 +1281,63 @@ module game_core (
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
                                 next_obj(NE - 1, PH_BOSS);
                             end
-                        end else if (etype[idx[2:0]] == 3'd2 && floor_n >= 4'd2) begin   // capacitor: discharges a ring of 8
+                        end else if (etype[idx[2:0]] == 4'd5) begin        // NAND gate: 2 bullets at once, in a V
+                            if (ecd[idx[2:0]] == 0) begin
+                                sh_n    <= 5'd2;
+                                sh_dir  <= aim16(tdx, tdy) - 4'd1;
+                                sh_step <= 4'd2; sh_spd <= 2'd1;
+                                ecd[idx[2:0]] <= 7'd70 + {2'b0, rnd[4:0]};
+                                sub <= 3'd3;
+                            end else begin
+                                ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
+                                next_obj(NE - 1, PH_BOSS);
+                            end
+                        end else if (etype[idx[2:0]] == 4'd6) begin        // D flip-flop: one shot after it lands
+                            if (ecd[idx[2:0]] == 7'd70) begin
+                                sh_n    <= 5'd1;
+                                sh_dir  <= aim16(tdx, tdy);
+                                sh_step <= 4'd0; sh_spd <= 2'd1;
+                                ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
+                                sub <= 3'd3;
+                            end else begin
+                                if (ecd[idx[2:0]] != 0) ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
+                                next_obj(NE - 1, PH_BOSS);
+                            end
+                        end else if (etype[idx[2:0]] == 4'd7) begin        // 7-segment: 3, 2, 1, 5-way burst
+                            if (ecd[idx[2:0]] == 0) begin
+                                sh_n    <= 5'd5;
+                                sh_dir  <= aim16(tdx, tdy) - 4'd2;
+                                sh_step <= 4'd1; sh_spd <= 2'd1;
+                                ecd[idx[2:0]] <= 7'd90 + {2'b0, rnd[4:0]};
+                                sub <= 3'd3;
+                            end else begin
+                                ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
+                                next_obj(NE - 1, PH_BOSS);
+                            end
+                        end else if (etype[idx[2:0]] == 4'd8) begin        // MUX: big bullet, direction steps 0-1-2-3
+                            if (ecd[idx[2:0]] == 0) begin
+                                sh_n    <= 5'd1; sh_big <= 1'b1;
+                                sh_dir  <= {ed16[idx[2:0]][1:0], 2'b00};
+                                sh_step <= 4'd0; sh_spd <= 2'd1;
+                                ed16[idx[2:0]] <= ed16[idx[2:0]] + 1'b1;
+                                ecd[idx[2:0]] <= 7'd30 + {3'b0, rnd[3:0]};
+                                sub <= 3'd3;
+                            end else begin
+                                ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
+                                next_obj(NE - 1, PH_BOSS);
+                            end
+                        end else if (etype[idx[2:0]] == 4'd11 && (frame_cnt[7] ^ idx[0])) begin   // transistor ON: aimed shots
+                            if (ecd[idx[2:0]] == 0) begin
+                                sh_n    <= 5'd1;
+                                sh_dir  <= aim16(tdx, tdy);
+                                sh_step <= 4'd0; sh_spd <= 2'd1;
+                                ecd[idx[2:0]] <= 7'd40 + {3'b0, rnd[3:0]};
+                                sub <= 3'd3;
+                            end else begin
+                                ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
+                                next_obj(NE - 1, PH_BOSS);
+                            end
+                        end else if (etype[idx[2:0]] == 4'd2 && floor_n >= 4'd2) begin   // capacitor: discharges a ring of 8
                             if (ecd[idx[2:0]] == 0) begin
                                 sh_n <= 5'd8; sh_dir <= frame_cnt[3:0]; sh_step <= 4'd2; sh_spd <= 2'd0;
                                 ecd[idx[2:0]] <= 7'd120 + {2'b0, rnd[4:0]};
@@ -1178,6 +1348,14 @@ module game_core (
                             end
                         end else
                             next_obj(NE - 1, PH_BOSS);
+                    end
+                    3'd4: begin                                            // D flip-flop: land if the spot is free
+                        if (!blocked) begin
+                            ex[idx[2:0]] <= cx; ey[idx[2:0]] <= cy;
+                            eflash[idx[2:0]] <= 3'd5;
+                            ecd[idx[2:0]] <= 7'd90 + {2'b0, rnd[4:0]};
+                        end
+                        next_obj(NE - 1, PH_BOSS);
                     end
                     default: begin
                         if (sh_done) next_obj(NE - 1, PH_BOSS);
@@ -1529,7 +1707,10 @@ module game_core (
             assign e_x_flat[10*g +: 10] = ex[g];
             assign e_y_flat[10*g +: 10] = ey[g];
             assign e_alive_flat[g]      = ealive[g];
-            assign e_type_flat[3*g +: 3]= etype[g];
+            assign e_type_flat[4*g +: 4]= etype[g];
+            // 7-segment shows 3 / 2 / 1 as its cooldown runs out; transistor ON / OFF
+            assign e_aux_flat[2*g +: 2] = (etype[g] == 4'd7)  ? ((ecd[g] >= 7'd60) ? 2'd0 : (ecd[g] >= 7'd30) ? 2'd1 : 2'd2) :
+                                          (etype[g] == 4'd11) ? {1'b0, frame_cnt[7] ^ (g % 2 == 1)} : 2'd0;
             assign e_flash_flat[g]      = (eflash[g] != 0);
             assign e_summon_flat[g]     = (espawn[g] != 0);
             assign e_left_flat[g]       = eleft[g];

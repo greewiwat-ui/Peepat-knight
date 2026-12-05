@@ -54,7 +54,8 @@ module vga_renderer (
     input  wire [1:0]   p_tr_flat,
     input  wire [79:0]  e_x_flat, e_y_flat,
     input  wire [7:0]   e_alive_flat,
-    input  wire [23:0]  e_type_flat,     // 3 bits per enemy
+    input  wire [31:0]  e_type_flat,     // 4 bits per enemy
+    input  wire [15:0]  e_aux_flat,      // 2 bits per enemy: 7-seg digit, transistor ON
     input  wire [7:0]   e_flash_flat, e_summon_flat, e_left_flat,
     input  wire [9:0]   boss_x, boss_y,
     input  wire         boss_alive,
@@ -128,6 +129,34 @@ module vga_renderer (
         bmask8 = !(((dx == 0 || dx == 7) && (dy <= 1 || dy >= 6)) || ((dx == 1 || dx == 6) && (dy == 0 || dy == 7)));
     endfunction
     // string helpers
+    // enemy sprite ids (16x16, drawn at 2x) and main colour sets, by enemy type
+    //   0 resistor 2-3      1 op-amp 4-5        2 capacitor 6-7     3 LED 8-9 (blinks fast)
+    //   4 Nexys A7 41-42    5 NAND gate 57-58   6 D flip-flop 59-60 7 7-segment 61-63 ('3','2','1')
+    //   8 MUX 64-65         9 diode 66-67      10 battery 68-69    11 transistor 70 OFF / 71 ON
+    function [6:0] enemy_sprite(input [3:0] t, input [1:0] aux, input f);
+        case (t)
+            4'd0, 4'd1, 4'd2, 4'd3: enemy_sprite = {3'b0, t[1:0], 1'b0} + 7'd2 + {6'b0, f};
+            4'd4:    enemy_sprite = 7'd41 + {6'b0, f};
+            4'd5:    enemy_sprite = 7'd57 + {6'b0, f};
+            4'd6:    enemy_sprite = 7'd59 + {6'b0, f};
+            4'd7:    enemy_sprite = 7'd61 + {5'b0, aux};
+            4'd8:    enemy_sprite = 7'd64 + {6'b0, f};
+            4'd9:    enemy_sprite = 7'd66 + {6'b0, f};
+            4'd10:   enemy_sprite = 7'd68 + {6'b0, f};
+            default: enemy_sprite = 7'd70 + {6'b0, aux[0]};
+        endcase
+    endfunction
+    function [2:0] enemy_main(input [3:0] t);
+        case (t)
+            4'd0, 4'd1, 4'd2, 4'd3: enemy_main = {1'b0, t[1:0]} + 3'd2;
+            4'd4, 4'd7: enemy_main = 3'd5;     // red PCB / red segments
+            4'd5:       enemy_main = 3'd1;     // NAND gate: light blue
+            4'd6:       enemy_main = 3'd0;     // D flip-flop: navy chip
+            4'd8:       enemy_main = 3'd6;     // MUX: teal
+            default:    enemy_main = 3'd7;     // diode, battery, transistor: metal
+        endcase
+    endfunction
+
     function [7:0] sch(input [8*24-1:0] s, input [5:0] len, input [5:0] nn);
         sch = s[8*(len - 1 - nn) +: 8];
     endfunction
@@ -214,7 +243,7 @@ module vga_renderer (
         end
         for (i = 0; i < 8; i = i + 1) begin
             sdx = absd(wx, e_x_flat[10*i +: 10] + 10'd16);
-            sdy = wy - (e_y_flat[10*i +: 10] + ((e_type_flat[3*i +: 3] == 3'd3) ? 10'd30 : 10'd27));
+            sdy = wy - (e_y_flat[10*i +: 10] + ((e_type_flat[4*i +: 4] == 4'd3) ? 10'd30 : 10'd27));
             if (e_alive_flat[i] && !e_summon_flat[i] && sdy < 6 && sdx < {5'b0, shw(sdy[2:0])}) shadow = 1'b1;
         end
         sdx = absd(wx, boss_x + 10'd32);
@@ -225,10 +254,10 @@ module vga_renderer (
     // ---------------- characters, depth sorted ----------------
     // candidate list: 0-1 knights, 2-9 enemies, 10 boss. Keep the two front-most hits.
     reg        c1_hit, c2_hit;
-    reg [5:0]  c1_id, c2_id;  reg [3:0] c1_row, c1_col, c2_row, c2_col;
+    reg [6:0]  c1_id, c2_id;  reg [3:0] c1_row, c1_col, c2_row, c2_col;
     reg [2:0]  c1_main, c2_main; reg c1_flash, c2_flash;
     reg [10:0] c1_key, c2_key;
-    reg        h; reg [5:0] hid; reg [3:0] hrow, hcol; reg [2:0] hmain; reg hfl; reg [10:0] hkey;
+    reg        h; reg [6:0] hid; reg [3:0] hrow, hcol; reg [2:0] hmain; reg hfl; reg [10:0] hkey;
     reg        hface; reg [2:0] hfs; reg [3:0] hfpx;
     reg        c1_face, c2_face; reg [2:0] c1_fs, c2_fs; reg [3:0] c1_fpx, c2_fpx;
     // each hero's head is a pixelated photo of that player (face_rom): 32x32, drawn from 16 px
@@ -281,11 +310,10 @@ module vga_renderer (
                 dyc = wy - e_y_flat[10*k +: 10];
                 if (e_alive_flat[k] && !e_summon_flat[k] && dxc < 32 && dyc < 32) begin
                     h = 1;
-                    // resistor 2-3, op-amp 4-5, capacitor 6-7, LED 8-9 (blinks fast), Nexys A7 41-42
-                    hid = ((e_type_flat[3*k +: 3] == 3'd4) ? 6'd41 : {2'b0, e_type_flat[3*k +: 2], 1'b0} + 6'd2) +
-                          {5'b0, (e_type_flat[3*k +: 3] == 3'd3) ? frame_cnt[2] : frame_cnt[4] ^ k[0]};
+                    hid = enemy_sprite(e_type_flat[4*k +: 4], e_aux_flat[2*k +: 2],
+                                       (e_type_flat[4*k +: 4] == 4'd3) ? frame_cnt[2] : frame_cnt[4] ^ k[0]);
                     hrow = dyc[4:1]; hcol = e_left_flat[k] ? 4'd15 - dxc[4:1] : dxc[4:1];
-                    hmain = (e_type_flat[3*k +: 3] == 3'd4) ? 3'd5 : {1'b0, e_type_flat[3*k +: 2]} + 3'd2;
+                    hmain = enemy_main(e_type_flat[4*k +: 4]);
                     hfl = e_flash_flat[k];
                     hkey = {1'b0, e_y_flat[10*k +: 10]};
                 end
@@ -314,7 +342,7 @@ module vga_renderer (
     end
 
     // ---------------- weapons held by the knights ----------------
-    reg       w_hit; reg [5:0] w_id; reg [3:0] w_row, w_col;
+    reg       w_hit; reg [6:0] w_id; reg [3:0] w_row, w_col;
     reg [9:0] wdx, wdy, gx;
     always @* begin
         w_hit = 0; w_id = 0; w_row = 0; w_col = 0;
@@ -330,7 +358,7 @@ module vga_renderer (
     end
 
     // ---------------- items, door icons, HUD weapon icons (one sprite port) ----------------
-    reg       it_hit; reg [5:0] it_id; reg [3:0] it_row, it_col; reg [2:0] it_main; reg it_dim;
+    reg       it_hit; reg [6:0] it_id; reg [3:0] it_row, it_col; reg [2:0] it_main; reg it_dim;
     reg [9:0] idx_, idy_, ibob;
     reg       glow; reg [11:0] glow_c;
     reg [1:0] dside_st, dside_dst;
@@ -778,7 +806,7 @@ module vga_renderer (
     end
 
     // ---------------- title screen decorations (use the character ports) ----------------
-    reg       t1_hit, t2_hit; reg [5:0] t1_id, t2_id; reg [3:0] t1_row, t1_col, t2_row, t2_col; reg [2:0] t1_main, t2_main;
+    reg       t1_hit, t2_hit; reg [6:0] t1_id, t2_id; reg [3:0] t1_row, t1_col, t2_row, t2_col; reg [2:0] t1_main, t2_main;
     reg       t1_face; reg [2:0] t1_fs; reg [3:0] t1_fpx;
     wire [9:0] t_fx = x - 10'd96;
     wire [3:0] tfpx;
@@ -833,10 +861,10 @@ module vga_renderer (
     reg        a_active; reg [9:0] a_x, a_y; reg [1:0] a_state;
     reg [11:0] a_tile; reg a_shadow;
     reg        a_pic;
-    reg        a_c1, a_c2; reg [5:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [2:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
+    reg        a_c1, a_c2; reg [6:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [2:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
     reg        a_c1face, a_c2face; reg [2:0] a_c1fs, a_c2fs; reg [3:0] a_c1fpx, a_c2fpx;
-    reg        a_w; reg [5:0] a_wid; reg [3:0] a_wr, a_wc;
-    reg        a_it; reg [5:0] a_itid; reg [3:0] a_itr, a_itc; reg a_itdim;
+    reg        a_w; reg [6:0] a_wid; reg [3:0] a_wr, a_wc;
+    reg        a_it; reg [6:0] a_itid; reg [3:0] a_itr, a_itc; reg a_itdim;
     reg        a_glow; reg [11:0] a_glowc;
     reg        a_pb; reg [11:0] a_pbc; reg a_kb; reg [11:0] a_kbc;
     reg        a_fx; reg [11:0] a_fxc;

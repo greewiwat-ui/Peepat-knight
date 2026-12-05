@@ -773,6 +773,12 @@ for _o in range(3):
         _g = _chibi.compose(_o, _f, with_head=False)
         SPRITES.append(_quad(_g, 0, 16)); SPRITES.append(_quad(_g, 16, 16))
 
+# second wave of circuit / digital monsters (tools/monsters2.py)
+import monsters2 as _m2
+MONSTER2_FIRST_ID = len(SPRITES)        # 57
+assert MONSTER2_FIRST_ID == 57, MONSTER2_FIRST_ID
+SPRITES.extend(_m2.SPRITES2)
+
 
 def sprite_rows(art, sid):
     lines = art.strip("\n").split("\n")
@@ -798,7 +804,7 @@ def gen_sprites():
          "//      33-40 hydra boss, 32x32 in four 16x16 parts per frame (A: 33-36, B: 37-40; TL, TR, BL, BR),",
          "//      41-42 Nexys A7 board, 43-56 student hero (32x32 at 1x: 43-44 head, then body parts per outfit/frame)",
          "module sprite_rom (",
-         "    input  wire [5:0] id,",
+         "    input  wire [6:0] id,",
          "    input  wire [3:0] row,",
          "    input  wire [3:0] col,",
          "    output wire [3:0] px",
@@ -809,7 +815,7 @@ def gen_sprites():
     for sid, art in enumerate(SPRITES):
         for r, v in enumerate(sprite_rows(art, sid)):
             if v:
-                o.append(f"            10'd{sid*16+r:<3}: bits = 64'h{v:016X};")
+                o.append(f"            11'd{sid*16+r:<4}: bits = 64'h{v:016X};")
     o += ["            default: bits = 64'h0;",
           "        endcase",
           "    end",
@@ -937,7 +943,7 @@ def preview(path):
     img = Image.new("RGB", (n * 18 * S, 18 * S), (40, 40, 52))
     px = img.load()
     for sid, art in enumerate(SPRITES):
-        main = MAINS[([0, 0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] + [7] * 13 + [0] * 8 + [6] * 8 + [5] * 2 + [0] * 14)[sid]]
+        main = MAINS[([0, 0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] + [7] * 13 + [0] * 8 + [6] * 8 + [5] * 2 + [0] * 14 + _m2.MAIN2)[sid]]
         for r, v in enumerate(sprite_rows(art, sid)):
             for c in range(16):
                 i = (v >> (4 * c)) & 15
