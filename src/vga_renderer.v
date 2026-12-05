@@ -283,8 +283,8 @@ module vga_renderer (
     reg [2:0]  c1_main, c2_main; reg c1_flash, c2_flash;
     reg [10:0] c1_key, c2_key;
     reg        h; reg [6:0] hid; reg [3:0] hrow, hcol; reg [2:0] hmain; reg hfl; reg [10:0] hkey;
-    reg        hface; reg [2:0] hfs; reg [3:0] hfpx;
-    reg        c1_face, c2_face; reg [2:0] c1_fs, c2_fs; reg [3:0] c1_fpx, c2_fpx;
+    reg        hface; reg [3:0] hfs; reg [3:0] hfpx;
+    reg        c1_face, c2_face; reg [3:0] c1_fs, c2_fs; reg [3:0] c1_fpx, c2_fpx;
     // each hero's head is a pixelated photo of that player (face_rom): 32x32, drawn from 16 px
     // above the hero's box so the big head sits on the small body (rows 16-31)
     // which face each hero shows: P1 0 at LV1, 6 at LV2, 7 at LV3 (1 while levelling up);
@@ -299,8 +299,13 @@ module vga_renderer (
     wire [4:0] fxm0 = p_left_flat[0] ? 5'd31 - fx0[4:0] : fx0[4:0];
     wire [4:0] fxm1 = p_left_flat[1] ? 5'd31 - fx1[4:0] : fx1[4:0];
     wire [3:0] fpx0, fpx1;
-    face_rom u_face0 (.face(fsel0), .row(fy0[4:0]), .col(fxm0), .px(fpx0));
-    face_rom u_face1 (.face(fsel1), .row(fy1[4:0]), .col(fxm1), .px(fpx1));
+    face_rom u_face0 (.face({1'b0, fsel0}), .row(fy0[4:0]), .col(fxm0), .px(fpx0));
+    // Prof. Gravity wears the TA's face (8), angry (9) below half HP
+    wire [9:0] bfy = wy - boss_y + 10'd33, bfx = wx - boss_x - 10'd16;
+    wire [3:0] bfs = ({boss_hp, 1'b0} < {1'b0, boss_maxhp}) ? 4'd9 : 4'd8;
+    wire [3:0] bfpx;
+    face_rom u_face_b (.face(bfs), .row(bfy[4:0]), .col(bfx[4:0]), .px(bfpx));
+    face_rom u_face1 (.face({1'b0, fsel1}), .row(fy1[4:0]), .col(fxm1), .px(fpx1));
     wire in_face0 = (fy0 < 10'd32) && (fx0 < 10'd32) && (fpx0 != 4'd0);
     wire in_face1 = (fy1 < 10'd32) && (fx1 < 10'd32) && (fpx1 != 4'd0);
     reg [9:0]  dxc, dyc, dyt;
@@ -316,7 +321,7 @@ module vga_renderer (
                 dyc = wy - p_y_flat[10*j +: 10];
                 if (p_alive_flat[j] && !p_blink_flat[j] && (j == 0 ? in_face0 : in_face1)) begin
                     // head: the face photo (the level-up face while levelling up)
-                    h = 1; hface = 1; hfs = (j == 0) ? fsel0 : fsel1; hfpx = (j == 0) ? fpx0 : fpx1;
+                    h = 1; hface = 1; hfs = {1'b0, (j == 0) ? fsel0 : fsel1}; hfpx = (j == 0) ? fpx0 : fpx1;
                     hkey = {1'b0, p_y_flat[10*j +: 10]};
                 end else if (p_alive_flat[j] && !p_blink_flat[j] && dxc < 32 && dyc < 32 && dyc[4]) begin
                     // body: 32x32 chibi at 1x, lower two 16x16 parts,
@@ -346,7 +351,11 @@ module vga_renderer (
                 dxc = wx - boss_x;
                 dyc = wy - boss_y;
                 dyt = wy - boss_y + 10'd32;                          // Prof. Gravity is 32 px taller
-                if (boss_alive && boss_kind == 2'd2 && dxc < 64 && dyt < 96) begin
+                if (boss_alive && boss_kind == 2'd2 && bfx < 32 && bfy < 32 && bfpx != 4'd0) begin
+                    // the TA's photo face on top of the body
+                    h = 1; hface = 1; hfs = bfs; hfpx = bfpx; hfl = boss_flash;
+                    hkey = {1'b0, boss_y} + 11'd32;
+                end else if (boss_alive && boss_kind == 2'd2 && dxc < 64 && dyt < 96) begin
                     // 32x48 at 2x: six 16x16 parts per frame (rows of L R), ids 80-85 (A) / 86-91 (B)
                     h = 1; hid = 7'd80 + (frame_cnt[4] ? 7'd6 : 7'd0) + {4'b0, dyt[6:5], 1'b0} + {6'b0, dxc[5]};
                     hrow = dyt[4:1]; hcol = dxc[4:1]; hmain = 3'd7; hfl = boss_flash;   // grey coat
@@ -910,13 +919,13 @@ module vga_renderer (
 
     // ---------------- title screen decorations (use the character ports) ----------------
     reg       t1_hit, t2_hit; reg [6:0] t1_id, t2_id; reg [3:0] t1_row, t1_col, t2_row, t2_col; reg [2:0] t1_main, t2_main;
-    reg       t1_face; reg [2:0] t1_fs; reg [3:0] t1_fpx;
+    reg       t1_face; reg [3:0] t1_fs; reg [3:0] t1_fpx;
     wire [9:0] t_fx = x - 10'd96;
     wire [3:0] tfpx;
     // parade: P1 at LV1, P2 at LV2, P1 at LV3 (each with that level's face)
     wire [2:0] t_fs = (t_fx[6:5] == 2'd1) ? 3'd4 : (t_fx[6:5] == 2'd2) ? 3'd7 : 3'd0;
     wire [9:0] t_fy = y - ((t_fs == 3'd4) ? 10'd149 : 10'd152);   // P2's LV2 face 3 px lower, as in the game
-    face_rom u_face_t (.face(t_fs), .row(t_fy[4:0]), .col(t_fx[4:0]), .px(tfpx));
+    face_rom u_face_t (.face({1'b0, t_fs}), .row(t_fy[4:0]), .col(t_fx[4:0]), .px(tfpx));
     reg [9:0] tdx, tdy, t1y;
     always @* begin
         t1_hit = 0; t2_hit = 0; t1_id = 0; t2_id = 0; t1_row = 0; t1_col = 0; t2_row = 0; t2_col = 0; t1_main = 0; t2_main = 0;
@@ -926,7 +935,7 @@ module vga_renderer (
         if (y >= 10'd149 && y < 10'd200 && x >= 10'd96 && x < 10'd192) begin
             // the hero in his three outfits: face photo on top, chibi body below
             if (t_fy < 10'd32 && tfpx != 4'd0) begin
-                t1_hit = 1; t1_face = 1; t1_fs = t_fs; t1_fpx = tfpx;
+                t1_hit = 1; t1_face = 1; t1_fs = {1'b0, t_fs}; t1_fpx = tfpx;
             end else if (t1y >= 10'd32 && t1y < 10'd48) begin
                 t1_hit = 1; t1_row = t1y[3:0]; t1_col = tdx[3:0];
                 t1_id  = 6'd45 + {2'b0, tdx[6:5], 2'b0} + {4'b0, frame_cnt[4], 1'b0} + {5'b0, tdx[4]};
@@ -965,7 +974,7 @@ module vga_renderer (
     reg [11:0] a_tile; reg a_shadow;
     reg        a_pic;
     reg        a_c1, a_c2; reg [6:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [2:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
-    reg        a_c1face, a_c2face; reg [2:0] a_c1fs, a_c2fs; reg [3:0] a_c1fpx, a_c2fpx;
+    reg        a_c1face, a_c2face; reg [3:0] a_c1fs, a_c2fs; reg [3:0] a_c1fpx, a_c2fpx;
     reg        a_w; reg [6:0] a_wid; reg [3:0] a_wr, a_wc;
     reg        a_it; reg [6:0] a_itid; reg [3:0] a_itr, a_itc; reg a_itdim;
     reg        a_glow; reg [11:0] a_glowc;

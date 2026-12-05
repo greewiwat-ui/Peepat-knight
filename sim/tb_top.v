@@ -350,6 +350,7 @@ module tb_top;
                 @(negedge clk); dut.u_game.php[0] = 3'd6; dut.u_game.pinv[0] = 0;
                 if (t % 60 == 0) btnl = !btnl;
                 wait_frames(1); t = t + 1;
+                if (t == 200) dut.u_game.bhp = 80;   // below half HP: the TA gets angry
                 if (t == 40 || t == 90 || t == 175 || t == 230 || t == 290 || t == 345 || t == 400) capture(frame + 1);
             end
             btnl = 0;

@@ -151,14 +151,15 @@ def professor(frame):
     rect(g, 20, 19, 21, 19, "m")
     # neck and head
     rect(g, 14, 13, 17, 14, "s")
-    rect(g, 12, 3, 19, 12, "s")
-    rect(g, 12, 1, 19, 3, "g"); rect(g, 11, 2, 11, 8, "g"); rect(g, 20, 2, 20, 8, "g")   # grey hair
-    put(g, 13, 4, "g"); put(g, 18, 4, "g")
-    # glasses: two lenses and a bridge
-    rect(g, 12, 6, 14, 8, "k"); rect(g, 17, 6, 19, 8, "k")
-    put(g, 13, 7, "c"); put(g, 18, 7, "c")
-    rect(g, 15, 7, 16, 7, "k")
-    rect(g, 14, 11, 17, 11, "b")                      # stern mouth
+    # (no head: the renderer draws the TA's photo face here, see face_rom faces 8 / 9)
+    # scarf in KMUTT orange and yellow: wrapped round the collar, one striped end hanging in front
+    rect(g, 10, 15, 21, 16, "o")
+    for x in range(10, 22, 3):
+        put(g, x, 15, "y"); put(g, x + 1, 16, "y")
+    for y in range(17, 27):
+        rect(g, 17, y, 19, y, "o" if (y // 2) % 2 else "y")
+    for x in (17, 19):                                # fringe
+        put(g, x, 27, "y")
     # left arm, apart from the coat, holding exam papers
     rect(g, 5, 16, 7, 30, "M"); rect(g, 5, 30, 7, 31, "s")
     rect(g, 1, 28, 6, 35, "W")
