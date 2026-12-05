@@ -99,6 +99,8 @@ module top #(
     wire [71:0]  b_kind;
     wire [319:0] k_x, k_y;
     wire [31:0]  k_alive, k_big;
+    wire [63:0]  k_pz;        // enemy bullet looks (orb / pizza slice / whole pizza / rock)
+    wire [1:0]   boss_kind;
     wire [159:0] f_x, f_y;
     wire [15:0]  f_alive;
     wire [31:0]  f_kind;
@@ -125,9 +127,9 @@ module top #(
         .e_x_flat(e_x), .e_y_flat(e_y), .e_alive_flat(e_alive), .e_type_flat(e_type), .e_aux_flat(e_aux),
         .e_flash_flat(e_flash), .e_summon_flat(e_summon), .e_left_flat(e_left),
         .boss_x(boss_x), .boss_y(boss_y), .boss_alive(boss_alive), .boss_hp(boss_hp),
-        .boss_maxhp(boss_maxhp), .boss_flash(boss_flash),
+        .boss_maxhp(boss_maxhp), .boss_flash(boss_flash), .boss_kind(boss_kind),
         .b_x_flat(b_x), .b_y_flat(b_y), .b_alive_flat(b_alive), .b_kind_flat(b_kind),
-        .k_x_flat(k_x), .k_y_flat(k_y), .k_alive_flat(k_alive), .k_big_flat(k_big),
+        .k_x_flat(k_x), .k_y_flat(k_y), .k_alive_flat(k_alive), .k_big_flat(k_big), .k_pz_flat(k_pz),
         .f_x_flat(f_x), .f_y_flat(f_y), .f_alive_flat(f_alive), .f_kind_flat(f_kind),
         .f_life_flat(f_life), .f_col_flat(f_col),
         .i_x_flat(i_x), .i_y_flat(i_y), .i_alive_flat(i_alive), .i_type_flat(i_type), .i_data_flat(i_data),
@@ -150,9 +152,9 @@ module top #(
         .e_x_flat(e_x), .e_y_flat(e_y), .e_alive_flat(e_alive), .e_type_flat(e_type), .e_aux_flat(e_aux),
         .e_flash_flat(e_flash), .e_summon_flat(e_summon), .e_left_flat(e_left),
         .boss_x(boss_x), .boss_y(boss_y), .boss_alive(boss_alive), .boss_hp(boss_hp),
-        .boss_maxhp(boss_maxhp), .boss_flash(boss_flash),
+        .boss_maxhp(boss_maxhp), .boss_flash(boss_flash), .boss_kind(boss_kind),
         .b_x_flat(b_x), .b_y_flat(b_y), .b_alive_flat(b_alive), .b_kind_flat(b_kind),
-        .k_x_flat(k_x), .k_y_flat(k_y), .k_alive_flat(k_alive), .k_big_flat(k_big),
+        .k_x_flat(k_x), .k_y_flat(k_y), .k_alive_flat(k_alive), .k_big_flat(k_big), .k_pz_flat(k_pz),
         .f_x_flat(f_x), .f_y_flat(f_y), .f_alive_flat(f_alive), .f_kind_flat(f_kind),
         .f_life_flat(f_life), .f_col_flat(f_col),
         .i_x_flat(i_x), .i_y_flat(i_y), .i_alive_flat(i_alive), .i_type_flat(i_type), .i_data_flat(i_data),

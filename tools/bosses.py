@@ -1,0 +1,134 @@
+"""Boss art, 32x32 per frame (drawn at 2x = 64x64 on screen), split into four 16x16 sprites.
+
+Same characters as gen_assets.py. The golem uses main set 7 (metal / stone grey).
+    Pizza Golem: frame A holds a pizza low, frame B lifts it to throw.
+"""
+
+W = H = 32
+
+
+def blank():
+    return [["." for _ in range(W)] for _ in range(H)]
+
+
+def rect(g, x0, y0, x1, y1, c):
+    for y in range(max(0, y0), min(H, y1 + 1)):
+        for x in range(max(0, x0), min(W, x1 + 1)):
+            g[y][x] = c
+
+
+def put(g, x, y, c):
+    if 0 <= x < W and 0 <= y < H:
+        g[y][x] = c
+
+
+def shade(g):
+    """Stone: light top edges (W), dark bottom / right edges (m)."""
+    out = [r[:] for r in g]
+    for y in range(H):
+        for x in range(W):
+            if g[y][x] == "M":
+                below = g[y + 1][x] if y + 1 < H else "."
+                right = g[y][x + 1] if x + 1 < W else "."
+                above = g[y - 1][x] if y > 0 else "."
+                if below == "." or right == ".":
+                    out[y][x] = "m"
+                elif above == "." :
+                    out[y][x] = "W"
+    return out
+
+
+def blocks(g, x0, y0, x1, y1, rows):
+    """Masonry joints (dark lines) on a stone area."""
+    for i, y in enumerate(rows):
+        for x in range(x0, x1 + 1):
+            if g[y][x] == "M":
+                g[y][x] = "G"
+        # vertical joints, offset every other course
+        y_next = rows[i + 1] if i + 1 < len(rows) else y1 + 1
+        for x in range(x0 + (3 if i % 2 else 6), x1, 7):
+            for yy in range(y + 1, y_next):
+                if g[yy][x] == "M":
+                    g[yy][x] = "G"
+
+
+def outline(g):
+    out = [r[:] for r in g]
+    for y in range(H):
+        for x in range(W):
+            if g[y][x] != ".":
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < W and 0 <= ny < H and g[ny][nx] not in ".k":
+                    out[y][x] = "k"
+                    break
+    return out
+
+
+def pizza(g, cx, cy):
+    """A whole pizza, 7x7, centred at (cx, cy)."""
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            d = abs(dx) + abs(dy)
+            if d <= 4 and not (abs(dx) == 3 and abs(dy) == 3):
+                put(g, cx + dx, cy + dy, "o" if (d >= 4 or abs(dx) == 3 or abs(dy) == 3) else "y")
+    for dx, dy in ((-1, -1), (1, 1), (1, -2), (-2, 1)):
+        put(g, cx + dx, cy + dy, "r")
+
+
+def golem(frame):
+    g = blank()
+    up = frame == 1
+    # legs
+    rect(g, 10, 25, 14, 30, "M"); rect(g, 17, 25, 21, 30, "M")
+    rect(g, 9, 29, 14, 30, "M"); rect(g, 17, 29, 22, 30, "M")
+    # torso (wide shoulders, narrower waist), stone blocks
+    rect(g, 8, 11, 23, 19, "M")
+    rect(g, 9, 20, 22, 25, "M")
+    blocks(g, 8, 11, 23, 25, [15, 19, 23])
+    # moss on the shoulders
+    for x in (8, 9, 10, 21, 22, 23):
+        put(g, x, 11, "n")
+    put(g, 9, 12, "n"); put(g, 22, 12, "n")
+    # glowing core
+    rect(g, 14, 16, 17, 18, "o"); rect(g, 15, 17, 16, 17, "y")
+    # head
+    rect(g, 11, 3, 20, 10, "M")
+    rect(g, 12, 2, 19, 2, "M")
+    rect(g, 11, 6, 20, 6, "G")                       # heavy brow
+    rect(g, 12, 7, 14, 7, "y"); rect(g, 17, 7, 19, 7, "y")   # glowing eyes
+    put(g, 13, 7, "o"); put(g, 18, 7, "o")
+    rect(g, 13, 9, 18, 9, "G")                        # mouth slit
+    # left arm (hanging, big fist), apart from the body
+    rect(g, 3, 12, 6, 21, "M")
+    rect(g, 2, 21, 7, 25, "M")
+    put(g, 4, 16, "G"); put(g, 5, 16, "G"); put(g, 3, 23, "G"); put(g, 6, 23, "G")
+    # right arm + pizza
+    if not up:
+        rect(g, 25, 12, 28, 20, "M")
+        rect(g, 24, 20, 29, 23, "M")
+        put(g, 26, 16, "G"); put(g, 27, 16, "G")
+        pizza(g, 27, 26)
+    else:
+        rect(g, 25, 8, 28, 15, "M")
+        rect(g, 24, 5, 29, 9, "M")
+        put(g, 26, 12, "G"); put(g, 27, 12, "G")
+        pizza(g, 27, 3)
+    return outline(shade(g))
+
+
+def quads(g):
+    """TL, TR, BL, BR 16x16 parts as ASCII art strings."""
+    return ["\n".join("".join(g[y][x0:x0 + 16]) for y in range(y0, y0 + 16))
+            for (x0, y0) in ((0, 0), (16, 0), (0, 16), (16, 16))]
+
+
+# sprite ids 72-79: golem frame A (72-75: TL TR BL BR), frame B (76-79)
+GOLEM_SPRITES = quads(golem(0)) + quads(golem(1))
+GOLEM_MAIN = [7] * 8
+
+if __name__ == "__main__":
+    for f in (0, 1):
+        print("\n".join("".join(r) for r in golem(f)))
+        print()

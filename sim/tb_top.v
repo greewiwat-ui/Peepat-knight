@@ -247,12 +247,13 @@ module tb_top;
             end
             check(room == 4 && dut.u_game.room_type == 3, "doors after room 1-3 lead to the boss");
             check(dut.u_game.balive,                     "the boss appears");
+            check(dut.u_game.boss_k == 2'd1,             "floor 1's boss is the Pizza Golem");
             capture(frame + 60);
             t = 0;
             while (dut.u_game.balive && st == 1 && t < 3000) begin
                 @(negedge clk); dut.u_game.pinv[0] = 6'd2; dut.u_game.pen[0] = 8'd200;
                 bot_step; wait_frames(1); t = t + 1;
-                if (t == 200) capture(frame + 1);
+                if (t == 120 || t == 200 || t == 280 || t == 360) capture(frame + 1);
             end
             check(!dut.u_game.balive, "the boss is defeated");
             $display("      boss defeated after %0d frames", t);
@@ -309,6 +310,26 @@ module tb_top;
             check(dut.u_game.pform[0] == 2, "the hero reached LV3 (graduation gown)");
             check(dut.u_game.room_clear, "all five component types beaten");
             $display("      cleared after %0d frames, score %h", t, score);
+        end else if ($test$plusargs("golemshow")) begin
+            // screenshots of the Pizza Golem's three attacks (put straight into the first room)
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(5);
+            @(negedge clk);
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
+            dut.u_game.px[0] = 300; dut.u_game.py[0] = 400;
+            dut.u_game.balive = 1; dut.u_game.boss_k = 1; dut.u_game.bx_b = 288; dut.u_game.by_b = 130;
+            dut.u_game.bhp = 150; dut.u_game.bmax = 150;
+            dut.u_game.bintro = 0; dut.u_game.bpat = 0; dut.u_game.btim = 10; dut.u_game.bcnt = 0;
+            t = 0;
+            while (t < 330) begin
+                @(negedge clk); dut.u_game.php[0] = 3'd6; dut.u_game.pinv[0] = 0;
+                if (t % 50 == 0) btnl = !btnl;
+                wait_frames(1); t = t + 1;
+                if (t == 22 || t == 60 || t == 130 || t == 150 || t == 200 || t == 250 || t == 300) capture(frame + 1);
+            end
+            btnl = 0;
         end else if ($test$plusargs("monsters2")) begin
             // the seven new circuit / digital monsters in one room (NAND, D flip-flop, 7-segment,
             // MUX, diode, battery, transistor): screenshots, then the bot clears the room

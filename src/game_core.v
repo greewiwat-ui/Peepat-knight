@@ -88,6 +88,7 @@ module game_core (
     output wire        boss_alive,
     output wire [7:0]  boss_hp, boss_maxhp,
     output wire        boss_flash,
+    output wire [1:0]  boss_kind,       // 0 The CPE Hydra, 1 Pizza Golem
     // ---- player bullets ----
     output wire [239:0] b_x_flat, b_y_flat,   // 24 x 10 bits (pixels)
     output wire [23:0]  b_alive_flat,
@@ -96,6 +97,7 @@ module game_core (
     output wire [319:0] k_x_flat, k_y_flat,   // 32 x 10 bits
     output wire [31:0]  k_alive_flat,
     output wire [31:0]  k_big_flat,
+    output wire [63:0]  k_pz_flat,       // 2 bits per enemy bullet: 0 orb, 1 pizza slice, 2 whole pizza, 3 rock
     // ---- particles ----
     output wire [159:0] f_x_flat, f_y_flat,   // 16 x 10 bits
     output wire [15:0]  f_alive_flat,
@@ -181,6 +183,7 @@ module game_core (
     reg       balive;
     reg [6:0] bintro;
     reg [1:0] bpat;
+    reg [1:0] boss_k;           // which boss: 0 The CPE Hydra, 1 Pizza Golem
     reg [7:0] btim;
     reg [5:0] bcnt;
     reg [3:0] bang;
@@ -199,6 +202,8 @@ module game_core (
     reg [3:0]  kdir [0:NK-1];
     reg        kspd [0:NK-1];
     reg        kbig [0:NK-1];
+    reg [1:0]  kpz  [0:NK-1];   // look: 0 orb, 1 pizza slice, 2 whole pizza (splits), 3 rock
+    reg [5:0]  kt   [0:NK-1];   // whole pizza: frames until it splits
     reg        kalv [0:NK-1];
     // particles
     reg [9:0]  fx [0:NF-1];  reg [9:0] fy [0:NF-1];
@@ -239,6 +244,7 @@ module game_core (
     reg [4:0] sh_n;  reg [3:0] sh_dir, sh_step;
     reg [2:0] sh_kind; reg [1:0] sh_spd; reg [3:0] sh_dmg; reg [5:0] sh_life;
     reg       sh_own, sh_en, sh_big;
+    reg [1:0] sh_pz;
     reg [9:0] sh_x, sh_y;
 
     // burst queue (effects waiting to become particles)
@@ -476,7 +482,11 @@ module game_core (
     wire offscreen = (hx2 >= 10'd640) || (hy2 >= 10'd480) || (hx0 > hx2) || (hy0 > hy2);
     // the boss flies over the furniture of a picture room; it only has to stay in the room
     wire boss_fly  = (csz == 2'd2) && (room_pic != 3'd0);
+    // the golem's thrown pizzas and rocks fly over the furniture too; only the room's walls stop them
+    // (all other bullets, the players' included, are stopped by furniture)
+    wire thrown    = (ph == PH_EBUL) && (kpz[idx] != 2'd0) && (room_pic != 3'd0);
     wire blocked   = boss_fly ? (cx < 10'd24 || cx > 10'd552 || cy < 10'd104 || cy > 10'd372)
+                   : thrown   ? (cx < 10'd20 || cx > 10'd612 || cy < 10'd92 || cy > 10'd452)
                               : ((|sol) | offscreen);
 
     // =====================================================================
@@ -644,6 +654,7 @@ module game_core (
             if (sh_en) begin
                 kxq[free_k] <= {sh_x, 2'b0}; kyq[free_k] <= {sh_y, 2'b0};
                 kdir[free_k] <= sh_dir; kspd[free_k] <= sh_spd[0]; kbig[free_k] <= sh_big;
+                kpz[free_k] <= sh_pz; kt[free_k] <= 6'd42;
                 kalv[free_k] <= 1'b1;
             end else begin
                 bxq[free_b] <= {sh_x, 2'b0}; byq[free_b] <= {sh_y, 2'b0};
@@ -783,6 +794,7 @@ module game_core (
                 default: begin                       // boss
                     room_clear <= 1'b0; spawn_left <= 0; waves_left <= 0;
                     balive <= 1'b1; bx_b <= 10'd288; by_b <= 10'd112;
+                    boss_k <= (floor_n == 4'd1) ? 2'd1 : 2'd0;     // floor 1: Pizza Golem, then The CPE Hydra
                     bmax   <= (floor_n >= 4'd4) ? 8'd255 : 8'd150 + {floor_n[1:0] - 2'd1, 5'b0} + {floor_n[1:0] - 2'd1, 3'b0};
                     bhp    <= (floor_n >= 4'd4) ? 8'd255 : 8'd150 + {floor_n[1:0] - 2'd1, 5'b0} + {floor_n[1:0] - 2'd1, 3'b0};
                     bintro <= 7'd100; bpat <= 0; btim <= 8'd30; bcnt <= 0; bang <= 0; bflash <= 0;
@@ -845,7 +857,7 @@ module game_core (
             sh_n <= 0; sh_dir <= 0; sh_step <= 0; sh_kind <= 0; sh_spd <= 0; sh_dmg <= 0;
             sh_life <= 0; sh_own <= 0; sh_en <= 0; sh_big <= 0; sh_x <= 0; sh_y <= 0;
             fq_wp <= 0; fq_rp <= 0; fq_cnt <= 0; cb_x <= 0; cb_y <= 0; cb_col <= 0; cb_n <= 0; cb_wait <= 0;
-            bx_b <= 0; by_b <= 0; bhp <= 0; bmax <= 8'd1; balive <= 0; bintro <= 0;
+            bx_b <= 0; by_b <= 0; bhp <= 0; bmax <= 8'd1; balive <= 0; bintro <= 0; boss_k <= 0;
             bpat <= 0; btim <= 0; bcnt <= 0; bang <= 0; bflash <= 0;
             for (i = 0; i < 2; i = i + 1) begin
                 px[i] <= 10'd24; py[i] <= 10'd240; php[i] <= MAX_HP; psh[i] <= MAX_SH; pen[i] <= MAX_EN;
@@ -1257,7 +1269,7 @@ module game_core (
                             end
                         end
                         // ranged attacks
-                        sh_en <= 1'b1; sh_big <= 1'b0;
+                        sh_en <= 1'b1; sh_big <= 1'b0; sh_pz <= 2'd0;
                         sh_x  <= ex[idx[2:0]] + 10'd12; sh_y <= ey[idx[2:0]] + 10'd12;
                         if (etype[idx[2:0]] == 4'd1) begin                 // op-amp: aimed shot (3-way later)
                             if (ecd[idx[2:0]] == 0) begin
@@ -1391,11 +1403,37 @@ module game_core (
                         if (!blocked) by_b <= cy;
                         if (btouch0) hurt0 = 2'd2;
                         if (btouch1) hurt1 = 2'd2;
-                        sh_en <= 1'b1; sh_x <= bx_b + 10'd26; sh_y <= by_b + 10'd26;
+                        sh_en <= 1'b1; sh_x <= bx_b + 10'd26; sh_y <= by_b + 10'd26; sh_pz <= 2'd0;
                         if (btim != 0) begin
                             btim <= btim - 1'b1;
                             ph <= PH_EBUL; idx <= 0; sub <= 0;
+                        end else if (boss_k == 2'd1) begin
+                            // ---- Pizza Golem ----
+                            case (bpat)
+                            2'd0: begin        // pizza toss: fan of 3 slices, 4 throws
+                                sh_n <= 5'd3; sh_dir <= aim16(bdx, bdy) - 4'd1; sh_step <= 4'd1; sh_spd <= 2'd1;
+                                sh_big <= 1'b0; sh_pz <= 2'd1;
+                                btim <= (bhp < {1'b0, bmax[7:1]}) ? 8'd18 : 8'd26;
+                                if (bcnt == 6'd3) begin bpat <= 2'd1; bcnt <= 0; btim <= 8'd30; end else bcnt <= bcnt + 1'b1;
+                            end
+                            2'd1: begin        // a whole pizza that splits into 8 slices
+                                sh_n <= 5'd1; sh_dir <= aim16(bdx, bdy); sh_step <= 4'd0; sh_spd <= 2'd0;
+                                sh_big <= 1'b1; sh_pz <= 2'd2;
+                                btim <= (bhp < {1'b0, bmax[7:1]}) ? 8'd40 : 8'd55;
+                                if (bcnt == 6'd2) begin bpat <= 2'd2; bcnt <= 0; btim <= 8'd40; end else bcnt <= bcnt + 1'b1;
+                            end
+                            default: begin     // ground slam: ring of 16 rocks, the screen shakes
+                                sh_n <= 5'd16; sh_dir <= bang; sh_step <= 4'd1; sh_spd <= 2'd0;
+                                sh_big <= 1'b0; sh_pz <= 2'd3;
+                                bang <= bang + 1'b1; shake_t <= 4'd8; ev_boom <= 1'b1;
+                                btim <= 8'd30;
+                                if (bcnt == ((bhp < {1'b0, bmax[7:1]}) ? 6'd2 : 6'd1)) begin bpat <= 2'd0; bcnt <= 0; btim <= 8'd40; end
+                                else bcnt <= bcnt + 1'b1;
+                            end
+                            endcase
+                            sub <= 3'd3;
                         end else begin
+                            // ---- The CPE Hydra ----
                             case (bpat)
                             2'd0: begin        // ring of 16 big orbs
                                 sh_n <= 5'd16; sh_dir <= bang; sh_step <= 4'd1; sh_spd <= 2'd0; sh_big <= 1'b1;
@@ -1427,7 +1465,11 @@ module game_core (
 
                 // ---------------------------------------------- enemy bullets
                 PH_EBUL: begin
-                    if (!kalv[idx]) begin
+                    if (sub >= 3'd3) begin
+                        // releasing the slices of a whole pizza that just split
+                        if (sh_done) next_obj(NK - 1, PH_ITEM);
+                        else shot_one;
+                    end else if (!kalv[idx]) begin
                         next_obj(NK - 1, PH_ITEM);
                     end else if (sub == 0) begin
                         nbx <= addq(kxq[idx], velk(ux(kdir[idx]), kspd[idx]));
@@ -1436,16 +1478,26 @@ module game_core (
                         cy  <= addq(kyq[idx], velk(uy(kdir[idx]), kspd[idx])) >> 2;
                         csz <= kbig[idx] ? 2'd3 : 2'd1;
                         sub <= 3'd1;
-                    end else begin
-                        if (blocked) kalv[idx] <= 1'b0;
-                        else if (shot0 || shot1) begin
+                    end else if (sub == 3'd1) begin
+                        if (kpz[idx] == 2'd2 && (blocked || kt[idx] == 0)) begin
+                            // a whole pizza splits into 8 slices (in flight, or when it hits a wall)
                             kalv[idx] <= 1'b0;
-                            if (shot0) hurt0 = 2'd1;
-                            if (shot1) hurt1 = 2'd1;
+                            sh_en <= 1'b1; sh_x <= kxq[idx][11:2] + 10'd2; sh_y <= kyq[idx][11:2] + 10'd2;
+                            sh_n <= 5'd8; sh_dir <= {3'b0, frame_cnt[0]}; sh_step <= 4'd2; sh_spd <= 2'd1;
+                            sh_big <= 1'b0; sh_pz <= 2'd1;
+                            sub <= 3'd3;
                         end else begin
-                            kxq[idx] <= nbx; kyq[idx] <= nby;
+                            if (blocked) kalv[idx] <= 1'b0;
+                            else if (shot0 || shot1) begin
+                                kalv[idx] <= 1'b0;
+                                if (shot0) hurt0 = 2'd1;
+                                if (shot1) hurt1 = 2'd1;
+                            end else begin
+                                kxq[idx] <= nbx; kyq[idx] <= nby;
+                            end
+                            if (kt[idx] != 0) kt[idx] <= kt[idx] - 1'b1;
+                            next_obj(NK - 1, PH_ITEM);
                         end
-                        next_obj(NK - 1, PH_ITEM);
                     end
                 end
 
@@ -1726,6 +1778,7 @@ module game_core (
             assign k_y_flat[10*g +: 10] = kyq[g][11:2];
             assign k_alive_flat[g]      = kalv[g];
             assign k_big_flat[g]        = kbig[g];
+            assign k_pz_flat[2*g +: 2]  = kpz[g];
         end
         for (g = 0; g < NF; g = g + 1) begin : g_f
             assign f_x_flat[10*g +: 10] = fx[g];
@@ -1744,5 +1797,6 @@ module game_core (
         end
     endgenerate
     assign boss_x = bx_b, boss_y = by_b, boss_alive = balive, boss_hp = bhp, boss_maxhp = bmax;
+    assign boss_kind = boss_k;
     assign boss_flash = (bflash != 0);
 endmodule

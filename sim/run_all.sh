@@ -19,6 +19,9 @@ iverilog -g2005 -o sim/tb_lv.vvp sim/tb_levels.v src/game_core.v src/room_map.v 
 echo "== new monsters (NAND, D flip-flop, 7-segment, MUX, diode, battery, transistor) =="
 iverilog -g2005 -o sim/tb_m2.vvp sim/tb_monsters.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_m2.vvp
 
+echo "== Pizza Golem boss =="
+iverilog -g2005 -o sim/tb_golem.vvp sim/tb_golem.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_golem.vvp
+
 echo "== enemy AI =="
 iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_ai.vvp
 

@@ -779,6 +779,12 @@ MONSTER2_FIRST_ID = len(SPRITES)        # 57
 assert MONSTER2_FIRST_ID == 57, MONSTER2_FIRST_ID
 SPRITES.extend(_m2.SPRITES2)
 
+# bosses (tools/bosses.py): Pizza Golem, 32x32 in four parts per frame
+import bosses as _bosses
+GOLEM_FIRST_ID = len(SPRITES)           # 72
+assert GOLEM_FIRST_ID == 72, GOLEM_FIRST_ID
+SPRITES.extend(_bosses.GOLEM_SPRITES)
+
 
 def sprite_rows(art, sid):
     lines = art.strip("\n").split("\n")
@@ -943,7 +949,7 @@ def preview(path):
     img = Image.new("RGB", (n * 18 * S, 18 * S), (40, 40, 52))
     px = img.load()
     for sid, art in enumerate(SPRITES):
-        main = MAINS[([0, 0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] + [7] * 13 + [0] * 8 + [6] * 8 + [5] * 2 + [0] * 14 + _m2.MAIN2)[sid]]
+        main = MAINS[([0, 0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] + [7] * 13 + [0] * 8 + [6] * 8 + [5] * 2 + [0] * 14 + _m2.MAIN2 + _bosses.GOLEM_MAIN)[sid]]
         for r, v in enumerate(sprite_rows(art, sid)):
             for c in range(16):
                 i = (v >> (4 * c)) & 15

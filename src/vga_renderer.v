@@ -61,11 +61,13 @@ module vga_renderer (
     input  wire         boss_alive,
     input  wire [7:0]   boss_hp, boss_maxhp,
     input  wire         boss_flash,
+    input  wire [1:0]   boss_kind,       // 0 The CPE Hydra, 1 Pizza Golem
     input  wire [239:0] b_x_flat, b_y_flat,
     input  wire [23:0]  b_alive_flat,
     input  wire [71:0]  b_kind_flat,
     input  wire [319:0] k_x_flat, k_y_flat,
     input  wire [31:0]  k_alive_flat, k_big_flat,
+    input  wire [63:0]  k_pz_flat,       // 2 bits per enemy bullet: 0 orb, 1 pizza slice, 2 whole pizza, 3 rock
     input  wire [159:0] f_x_flat, f_y_flat,
     input  wire [15:0]  f_alive_flat,
     input  wire [31:0]  f_kind_flat,
@@ -129,6 +131,25 @@ module vga_renderer (
         bmask8 = !(((dx == 0 || dx == 7) && (dy <= 1 || dy >= 6)) || ((dx == 1 || dx == 6) && (dy == 0 || dy == 7)));
     endfunction
     // string helpers
+    // pizza slice, 8x8: 0 none, 1 crust, 2 cheese, 3 pepperoni (pixel x at bits 2x+1:2x)
+    //   oooooooo / oyyryyyo / .oyyyro. / .oryyyo. / ..oyyo.. / ..oyro.. / ...oo... / ........
+    function [1:0] slice_px(input [2:0] xx, input [2:0] yy);
+        reg [15:0] r;
+        begin
+            case (yy)
+                3'd0: r = 16'b01_01_01_01_01_01_01_01;
+                3'd1: r = 16'b01_10_10_10_11_10_10_01;
+                3'd2: r = 16'b00_01_11_10_10_10_01_00;
+                3'd3: r = 16'b00_01_10_10_10_11_01_00;
+                3'd4: r = 16'b00_00_01_10_10_01_00_00;
+                3'd5: r = 16'b00_00_01_11_10_01_00_00;
+                3'd6: r = 16'b00_00_00_01_01_00_00_00;
+                default: r = 16'b0;
+            endcase
+            slice_px = r[2*xx +: 2];
+        end
+    endfunction
+
     // enemy sprite ids (16x16, drawn at 2x) and main colour sets, by enemy type
     //   0 resistor 2-3      1 op-amp 4-5        2 capacitor 6-7     3 LED 8-9 (blinks fast)
     //   4 Nexys A7 41-42    5 NAND gate 57-58   6 D flip-flop 59-60 7 7-segment 61-63 ('3','2','1')
@@ -321,9 +342,10 @@ module vga_renderer (
                 dxc = wx - boss_x;
                 dyc = wy - boss_y;
                 if (boss_alive && dxc < 64 && dyc < 64) begin
-                    // 32x32 hydra at 2x: four 16x16 parts per frame, ids 33-36 (A) / 37-40 (B)
-                    h = 1; hid = 6'd33 + {3'b0, frame_cnt[4], dyc[5], dxc[5]};
-                    hrow = dyc[4:1]; hcol = dxc[4:1]; hmain = 3'd6; hfl = boss_flash;
+                    // 32x32 boss at 2x: four 16x16 parts per frame (TL TR BL BR, frame A then B)
+                    //   hydra 33-40, Pizza Golem 72-79 (stone grey)
+                    h = 1; hid = ((boss_kind == 2'd1) ? 7'd72 : 7'd33) + {4'b0, frame_cnt[4], dyc[5], dxc[5]};
+                    hrow = dyc[4:1]; hcol = dxc[4:1]; hmain = (boss_kind == 2'd1) ? 3'd7 : 3'd6; hfl = boss_flash;
                     hkey = {1'b0, boss_y} + 11'd32;
                 end
             end
@@ -434,7 +456,7 @@ module vga_renderer (
     // ---------------- bullets ----------------
     reg       pb_hit; reg [11:0] pb_c;
     reg       kb_hit; reg [11:0] kb_c;
-    reg [9:0] bdx, bdy;
+    reg [9:0] bdx, bdy, pdx, pdy;
     reg [3:0] ad;
     always @* begin
         pb_hit = 0; pb_c = 0; kb_hit = 0; kb_c = 0;
@@ -464,7 +486,35 @@ module vga_renderer (
         for (i = 0; i < 32; i = i + 1) begin
             bdx = wx - k_x_flat[10*i +: 10];
             bdy = wy - k_y_flat[10*i +: 10];
-            if (k_alive_flat[i]) begin
+            if (k_alive_flat[i] && k_pz_flat[2*i +: 2] == 2'd2) begin
+                // whole pizza: a 12x12 design drawn at 2x (24x24) around its 12x12 hit box
+                pdx = wx - k_x_flat[10*i +: 10] + 10'd6; pdy = wy - k_y_flat[10*i +: 10] + 10'd6;
+                ad = (pdx[4:1] < 6 ? 4'd5 - pdx[4:1] : pdx[4:1] - 4'd6) + (pdy[4:1] < 6 ? 4'd5 - pdy[4:1] : pdy[4:1] - 4'd6);
+                if (pdx < 24 && pdy < 24 && ad <= 4'd7) begin
+                    kb_hit = 1;
+                    kb_c = (ad == 4'd7) ? 12'h731 : (ad == 4'd6) ? 12'hC73 :
+                           ((pdx[4:1] == 4'd3 && pdy[4:1] == 4'd4) || (pdx[4:1] == 4'd7 && pdy[4:1] == 4'd3) ||
+                            (pdx[4:1] == 4'd5 && pdy[4:1] == 4'd7) || (pdx[4:1] == 4'd8 && pdy[4:1] == 4'd7) ||
+                            (pdx[4:1] == 4'd4 && pdy[4:1] == 4'd8)) ? 12'hC22 : 12'hFD5;
+                end
+            end else if (k_alive_flat[i] && k_pz_flat[2*i +: 2] == 2'd1) begin
+                // pizza slice: an 8x8 design drawn at 2x (16x16) around its 8x8 hit box; flips as it spins
+                pdx = wx - k_x_flat[10*i +: 10] + 10'd4; pdy = wy - k_y_flat[10*i +: 10] + 10'd4;
+                if (pdx < 16 && pdy < 16 && slice_px(pdx[3:1], frame_cnt[2] ? 3'd7 - pdy[3:1] : pdy[3:1]) != 2'd0) begin
+                    kb_hit = 1;
+                    case (slice_px(pdx[3:1], frame_cnt[2] ? 3'd7 - pdy[3:1] : pdy[3:1]))
+                        2'd1:    kb_c = 12'hB62;     // crust
+                        2'd2:    kb_c = 12'hFD5;     // cheese
+                        default: kb_c = 12'hC22;     // pepperoni
+                    endcase
+                end
+            end else if (k_alive_flat[i] && k_pz_flat[2*i +: 2] == 2'd3) begin
+                // rock from the golem's ground slam
+                if (bdx < 8 && bdy < 8 && bmask8(bdx[2:0], bdy[2:0])) begin
+                    kb_hit = 1;
+                    kb_c = (bdx[2:1] == 2'd1 && bdy[2:1] == 2'd1) ? 12'hCCB : (bdy[2:1] == 2'd3 || bdx[2:1] == 2'd3) ? 12'h665 : 12'h998;
+                end
+            end else if (k_alive_flat[i]) begin
                 if (k_big_flat[i]) begin
                     ad = (bdx[3:0] < 6 ? 4'd5 - bdx[3:0] : bdx[3:0] - 4'd6) + (bdy[3:0] < 6 ? 4'd5 - bdy[3:0] : bdy[3:0] - 4'd6);
                     if (bdx < 12 && bdy < 12 && ad <= 4'd7) begin
@@ -722,7 +772,10 @@ module vga_renderer (
             end
             // ---- boss health bar ----
             if (boss_alive && state == ST_PLAY) begin
-                if (s_row == 5'd27 && s_col >= 13 && s_col < 26) begin s_ch = sch("THE CPE HYDRA", 13, s_col - 13); s_color = 12'hF8A; end
+                if (boss_kind == 2'd1) begin
+                    if (s_row == 5'd27 && s_col >= 14 && s_col < 25) begin s_ch = sch("PIZZA GOLEM", 11, s_col - 14); s_color = 12'hFB6; end
+                end else
+                    if (s_row == 5'd27 && s_col >= 13 && s_col < 26) begin s_ch = sch("THE CPE HYDRA", 13, s_col - 13); s_color = 12'hF8A; end
                 if (y >= 10'd466 && y < 10'd474 && x >= 10'd160 && x < 10'd480) begin
                     hp_bar = 1;
                     hp_bar_c = (({1'b0, x - 10'd160} * {1'b0, boss_maxhp}) < ({1'b0, boss_hp, 8'b0} + {3'b0, boss_hp, 6'b0})) ?
@@ -740,7 +793,10 @@ module vga_renderer (
                 end
                 3'd2: begin                                     // boss
                     b_odd = 1;
-                    if (b_row == 4'd4 && b_col >= 3 && b_col < 16) begin b_ch = sch("THE CPE HYDRA", 13, b_col - 3); b_color = 12'hF6A; end
+                    if (boss_kind == 2'd1) begin
+                        if (b_row == 4'd4 && b_col >= 4 && b_col < 15) begin b_ch = sch("PIZZA GOLEM", 11, b_col - 4); b_color = 12'hFA4; end
+                    end else
+                        if (b_row == 4'd4 && b_col >= 3 && b_col < 16) begin b_ch = sch("THE CPE HYDRA", 13, b_col - 3); b_color = 12'hF6A; end
                     if (s_row == 5'd6 && s_col >= 16 && s_col < 24 && frame_cnt[3]) begin s_ch = sch("! BOSS !", 8, s_col - 16); s_color = 12'hF44; end
                 end
                 3'd3: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 5 && b_col < 14) begin b_ch = sch("TREASURE!", 9, b_col - 5); b_rain = 1; end end
