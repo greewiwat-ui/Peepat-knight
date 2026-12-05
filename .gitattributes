@@ -1,2 +1,0 @@
-# Python scripts only prepare data on the PC (pictures -> ROMs); keep them out of the language bar
-*.py linguist-detectable=false
