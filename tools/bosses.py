@@ -129,7 +129,7 @@ def quads(g):
 def professor(frame):
     """Prof. Gravity, 32 x 48: a tall lecturer in a long light-grey coat, glasses, grey hair,
     white shirt, dark grey tie, dark brown trousers, brown coat lining; exam papers in his left
-    hand, a red marker in his right (frame B: the marker arm raised).
+    hand, a plain wooden walking cane in his right (frame B: the cane raised).
     Main colour set 7 (metal): M light grey coat, m its folds."""
     g = blank(32, 48)
     up = frame == 1
@@ -165,13 +165,15 @@ def professor(frame):
     for y in (29, 31, 33):
         rect(g, 2, y, 5, y, "g")
     put(g, 5, 33, "r")                               # a red mark on the top paper
-    # right arm, red marker
+    # right arm and a plain wooden walking cane with a curved handle
     if not up:
-        rect(g, 24, 16, 26, 30, "M"); rect(g, 24, 30, 26, 31, "s")
-        rect(g, 25, 32, 25, 36, "r"); put(g, 25, 32, "W")
+        rect(g, 24, 16, 26, 29, "M"); rect(g, 24, 29, 26, 30, "s")
+        put(g, 25, 28, "b"); put(g, 26, 27, "b"); put(g, 27, 27, "b"); put(g, 28, 28, "b")   # handle
+        rect(g, 28, 29, 28, 45, "b"); put(g, 28, 46, "B")                                     # shaft, tip on the floor
     else:
-        rect(g, 24, 6, 26, 17, "M"); rect(g, 24, 4, 26, 5, "s")
-        rect(g, 25, 0, 25, 3, "r"); put(g, 25, 0, "W")
+        rect(g, 24, 7, 26, 17, "M"); rect(g, 24, 5, 26, 6, "s")
+        put(g, 25, 4, "b"); put(g, 26, 3, "b"); put(g, 27, 3, "b"); put(g, 28, 4, "b")       # handle in the raised hand
+        rect(g, 28, 5, 28, 20, "b"); put(g, 28, 21, "B")                                      # cane lifted up
     return outline(g)
 
 
