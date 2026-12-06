@@ -573,9 +573,13 @@ module game_core (
                 hit_e = i3[2:0]; hit_any = 1;
             end
     end
+    // the Hydra's three big heads stick out of its 64x64 body: its hit box is wider and taller
     wire hit_boss = balive && bintro == 0 &&
-                    absdiff(nb_cx, {1'b0, bx_b} + 11'd32) < 11'd28 &&
-                    absdiff(nb_cy, {1'b0, by_b} + 11'd32) < 11'd28;
+                    ((boss_k == 2'd0) ?
+                       (absdiff(nb_cx, {1'b0, bx_b} + 11'd32) < 11'd76 &&    // heads x -44..108
+                        absdiff(nb_cy, {1'b0, by_b}) < 11'd64) :              //       y -64..63
+                       (absdiff(nb_cx, {1'b0, bx_b} + 11'd32) < 11'd28 &&
+                        absdiff(nb_cy, {1'b0, by_b} + 11'd32) < 11'd28));
 
     // enemy bullet candidate hitting a knight
     wire [10:0] nk_cx = {1'b0, nbx[11:2]} + (kbig[idx] ? 11'd6 : 11'd4);

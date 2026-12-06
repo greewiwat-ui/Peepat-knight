@@ -387,23 +387,40 @@ module vga_renderer (
     wire [4:0] bf_row = bfy_m[12:8], bf_col = bfx_m[12:8];
     // TA faces 8 / 9 (Pelt), golem faces 10 / 11; the angry one below half HP
     wire [3:0] bfs = ((boss_kind == 2'd2) ? 4'd8 : 4'd10) + (({boss_hp, 1'b0} < {1'b0, boss_maxhp}) ? 4'd1 : 4'd0);
-    // The CPE Hydra's three heads are photo faces at 1x (32 x 32): The Ping on the left (10 / 11),
-    // a new face in the middle (12), Pelt on the right (8 / 9). The middle head is in front
-    // inside a circle; the heads bob with the body (frame B: middle up, sides down).
+    // The CPE Hydra's three heads are photo faces at 1.5x (48 x 48), like the other bosses,
+    // each on a long neck: The Ping on the left (10 / 11), a new face in the middle (12),
+    // Pelt on the right (8 / 9). Heads (box top-left, from the body's top-left corner):
+    // left (-44, -44), middle (8, -64), right (61, -44). They bob with the body
+    // (frame B: middle up 2 px, sides down 2 px).
     wire       hbob = frame_cnt[4];
-    wire [9:0] hcx = wx - boss_x - 10'd16, hcy = wy - boss_y + 10'd10 + (hbob ? 10'd2 : 10'd0);
-    wire [9:0] hlx = wx - boss_x + 10'd5,  hly = wy - boss_y - (hbob ? 10'd2 : 10'd0);
-    wire [9:0] hrx = wx - boss_x - 10'd37;
-    wire [3:0] hax = hcx[4] ? hcx[3:0] : 4'd15 - hcx[3:0], hay = hcy[4] ? hcy[3:0] : 4'd15 - hcy[3:0];
-    wire [8:0] hr2 = hax * hax + hay * hay;
-    wire hin_c = (hcx < 10'd32) && (hcy < 10'd32) && (hr2 < 9'd240);
-    wire hin_l = (hlx < 10'd32) && (hly < 10'd32);
-    wire hin_r = (hrx < 10'd32) && (hly < 10'd32);
+    wire [9:0] hcx = wx - boss_x - 10'd8,  hcy = wy - boss_y + 10'd64 + (hbob ? 10'd2 : 10'd0);
+    wire [9:0] hlx = wx - boss_x + 10'd44, hly = wy - boss_y + 10'd44 - (hbob ? 10'd2 : 10'd0);
+    wire [9:0] hrx = wx - boss_x - 10'd61;
+    wire hin_c = (hcx < 10'd48) && (hcy < 10'd48);
+    wire hin_l = (hlx < 10'd48) && (hly < 10'd48);
+    wire hin_r = (hrx < 10'd48) && (hly < 10'd48);
     wire hangry = ({boss_hp, 1'b0} < {1'b0, boss_maxhp});
+    wire [9:0] hsy = hin_c ? hcy : hly;
+    wire [9:0] hsx = hin_c ? hcx : hin_l ? hlx : hrx;
+    wire [13:0] hsy_m = hsy[5:0] * 8'd171, hsx_m = hsx[5:0] * 8'd171;   // 2/3: 48 px -> 32 face pixels
     wire [3:0] hyd_fs  = hin_c ? 4'd12 : hin_l ? (4'd10 + {3'b0, hangry}) : (4'd8 + {3'b0, hangry});
-    wire [4:0] hyd_row = hin_c ? hcy[4:0] : hly[4:0];
-    wire [4:0] hyd_col = hin_c ? hcx[4:0] : hin_l ? hlx[4:0] : hrx[4:0];
+    wire [4:0] hyd_row = hsy_m[12:8];
+    wire [4:0] hyd_col = hsx_m[12:8];
     wire       hyd_in  = hin_c || hin_l || hin_r;
+    // the necks: 11 px wide bands. Middle: straight up (x 27..37, y -22..24); left: the
+    // diagonal x - y = -20 and right: x + y = 84 (45 degrees), y -4..30. Colours are palette 13
+    // of face_palette: 1 outline, 2 dark scales, 3 light scales, 4 an orange ring every 8 px.
+    wire [9:0] nrx = wx - boss_x, nry = wy - boss_y;
+    wire [9:0] ncx = nrx - 10'd27,             ncy = nry + 10'd22;
+    wire [9:0] nlx = nrx - nry + 10'd25,       nrr = nrx + nry - 10'd79,  nsy = nry + 10'd4;
+    wire nin_c = (ncx < 10'd11) && (ncy < 10'd47);
+    wire nin_l = (nlx < 10'd11) && (nsy < 10'd35);
+    wire nin_r = (nrr < 10'd11) && (nsy < 10'd35);
+    wire [3:0] nd = nin_c ? ncx[3:0] : nin_l ? nlx[3:0] : nrr[3:0];   // 0..10 across the neck
+    wire [3:0] neck_px = (nd == 4'd0 || nd == 4'd10) ? 4'd1 :
+                         (nry[2:0] == 3'd0) ? 4'd4 :
+                         (nd == 4'd1 || nd == 4'd9) ? 4'd2 : 4'd3;
+    wire       neck_in = nin_c || nin_l || nin_r;
     wire       hydra_k = (boss_kind == 2'd0);
     wire [3:0] bfpx;
     face_rom u_face_b (.face(hydra_k ? hyd_fs : bfs), .row(hydra_k ? hyd_row : bf_row),
@@ -460,6 +477,10 @@ module vga_renderer (
                     && bfpx != 4'd0) begin
                     // the photo faces (TA / golem / the hydra's three heads) on top of the body
                     h = 1; hface = 1; hfs = hydra_k ? hyd_fs : bfs; hfpx = bfpx; hfl = boss_flash;
+                    hkey = {1'b0, boss_y} + 11'd32;
+                end else if (boss_alive && hydra_k && neck_in) begin
+                    // the Hydra's long necks (colours: face palette 13)
+                    h = 1; hface = 1; hfs = 4'd13; hfpx = neck_px; hfl = boss_flash;
                     hkey = {1'b0, boss_y} + 11'd32;
                 end else if (boss_alive && boss_kind == 2'd2 && dxc < 64 && dyt < 96) begin
                     // 32x48 at 2x: six 16x16 parts per frame (rows of L R), ids 80-85 (A) / 86-91 (B)

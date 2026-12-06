@@ -649,9 +649,9 @@ def hydra(frame):
     ellipse(16, 21.5, 7.5, 3.6)
     neck([(26, 27), (29, 25), (30, 22), (29, 20)], 2)
     # necks
-    neck([(11, 21), (8, 18), (6, 15 + bob)])
-    neck([(16, 19), (16, 10 - bob)])
-    neck([(21, 21), (24, 18), (26, 15 + bob)])
+    neck([(11, 21), (7, 18), (4, 15 + bob), (3, 13 + bob)])      # out to the side heads
+    neck([(16, 19), (16, 9 - bob)])
+    neck([(21, 21), (25, 18), (28, 15 + bob), (29, 13 + bob)])
     # (no heads: the renderer puts a photo face on the end of each neck -- The Ping,
     #  a new face in the middle, Pelt)
 

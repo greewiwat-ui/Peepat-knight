@@ -44,7 +44,7 @@ FACES = [
     ("ta_face_angry.png",     1.15, 1.5, (1.0, 0.98, 0.96)),
     ("golem_face.png",        1.15, 1.5, (1.04, 0.98, 0.92)),
     ("golem_face_angry.png",  1.15, 1.5, (1.04, 0.98, 0.92)),
-    ("hydra_face.png",        1.1, 1.2, (1.0, 0.98, 0.98)),    # 12: the Hydra's middle head
+    ("hydra_face.png",        1.1, 1.3, (1.0, 0.98, 0.98)),    # 12: the Hydra's middle head
 ]
 
 
@@ -125,6 +125,10 @@ def main():
     for f, pal in enumerate(pals):
         for i, v in enumerate(pal):
             o.append(f"            8'h{f * 16 + i:02X}: rgb = 12'h{v:03X};")
+    # 13: no picture, only colours -- the Hydra's long necks are drawn by the renderer with these
+    #     1 outline, 2 dark scales, 3 light scales, 4 orange ring
+    for i, v in enumerate((0x112, 0x176, 0x3BA, 0xF92), start=1):
+        o.append(f"            8'h{13 * 16 + i:02X}: rgb = 12'h{v:03X};   // Hydra neck")
     o += ["            default: rgb = 12'h000;", "        endcase", "    end", "endmodule"]
     with open(os.path.join(ROOT, "src", "face_rom.v"), "w") as fh:
         fh.write("\n".join(o) + "\n")
