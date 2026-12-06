@@ -1,7 +1,7 @@
 """Boss art, 32x32 per frame (drawn at 2x = 64x64 on screen), split into four 16x16 sprites.
 
 Same characters as gen_assets.py. The golem uses main set 7 (metal / stone grey).
-    Pizza Golem: frame A holds a pizza low, frame B lifts it to throw.
+    The Ping: frame A holds a pizza low, frame B lifts it to throw.
 """
 
 W = H = 32
@@ -121,7 +121,7 @@ def quads(g):
 
 
 def professor(frame):
-    """Prof. Gravity, 32 x 48: a tall lecturer in a long light-grey coat, glasses, grey hair,
+    """Pelt, 32 x 48: a tall lecturer in a long light-grey coat, glasses, grey hair,
     white shirt, dark grey tie, dark brown trousers, brown coat lining; exam papers in his left
     hand, a plain wooden walking cane in his right (frame B: the cane raised).
     Coat in fixed greys (g light, G folds); main set 8 (burgundy) for the scarf."""

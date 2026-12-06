@@ -11,8 +11,8 @@ Inputs : assets/hero_face.png           P1 normal face   (head cut out, transpar
          assets/hero2_face_lv3.png      P2 face at LV3 (graduation gown)
          assets/hero_face_lv2.png       P1 face at LV2
          assets/hero_face_lv3.png       P1 face at LV3
-         assets/ta_face.png             the TA (Prof. Gravity's face)
-         assets/ta_face_angry.png       the TA, angry (Prof. Gravity below half HP)
+         assets/ta_face.png             the TA (Pelt's face)
+         assets/ta_face_angry.png       the TA, angry (Pelt below half HP)
 Outputs: src/face_rom.v   10 faces x 32x32 pixels, 4 bits each, with a 16-colour palette per face
          docs/face_preview.png
 

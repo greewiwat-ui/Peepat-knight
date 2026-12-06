@@ -90,7 +90,7 @@ module game_core (
     output wire        boss_alive,
     output wire [7:0]  boss_hp, boss_maxhp,
     output wire        boss_flash,
-    output wire [1:0]  boss_kind,       // 0 The CPE Hydra, 1 Pizza Golem, 2 Prof. Gravity
+    output wire [1:0]  boss_kind,       // 0 The CPE Hydra, 1 The Ping, 2 Pelt
     // ---- player bullets ----
     output wire [239:0] b_x_flat, b_y_flat,   // 24 x 10 bits (pixels)
     output wire [23:0]  b_alive_flat,
@@ -100,7 +100,7 @@ module game_core (
     output wire [31:0]  k_alive_flat,
     output wire [31:0]  k_big_flat,
     output wire [95:0]  k_pz_flat,       // 3 bits per enemy bullet: 0 orb, 1 pizza slice, 2 whole pizza, 3 rock, 4 void orb
-    // Prof. Gravity: the gravity well (black hole) and up to 4 gravity-crush marks
+    // Pelt: the gravity well (black hole) and up to 4 gravity-crush marks
     output wire         gw_on,
     output wire [9:0]   gw_x, gw_y,          // centre of the well
     output wire [3:0]   gc_on, gc_soon,      // crush marks: shown / about to slam
@@ -191,8 +191,8 @@ module game_core (
     reg       balive;
     reg [6:0] bintro;
     reg [1:0] bpat;
-    reg [1:0] boss_k;           // which boss: 0 The CPE Hydra, 1 Pizza Golem, 2 Prof. Gravity
-    // Prof. Gravity's gravity well and crush marks
+    reg [1:0] boss_k;           // which boss: 0 The CPE Hydra, 1 The Ping, 2 Pelt
+    // Pelt's gravity well and crush marks
     reg [7:0] gw_t;  reg [9:0] gw_xr, gw_yr;          // well: frames left, centre
     reg [5:0] gc_t [0:3]; reg [9:0] gc_xr [0:3]; reg [9:0] gc_yr [0:3];   // marks: frames to the slam, centre
     reg [10:0] gtx, gty;
@@ -1035,7 +1035,7 @@ module game_core (
                         sp = (pdash[cur_p] > 5'd16) ? 3'd6 : 3'd3;
                         vx = cur_cmd[3] ? $signed({2'b0, sp}) : cur_cmd[2] ? -$signed({2'b0, sp}) : 5'sd0;
                         vy = cur_cmd[1] ? $signed({2'b0, sp}) : cur_cmd[0] ? -$signed({2'b0, sp}) : 5'sd0;
-                        // Prof. Gravity's well pulls the knights in (1 px a frame); its core hurts
+                        // Pelt's well pulls the knights in (1 px a frame); its core hurts
                         if (gw_t != 0) begin
                             if (gw_xr > px[cur_p] + 10'd18) vx = vx + 5'sd1; else if (gw_xr + 10'd2 < px[cur_p] + 10'd16) vx = vx - 5'sd1;
                             if (gw_yr > py[cur_p] + 10'd22) vy = vy + 5'sd1; else if (gw_yr + 10'd2 < py[cur_p] + 10'd20) vy = vy - 5'sd1;
@@ -1422,7 +1422,7 @@ module game_core (
                     end else case (sub)
                     3'd0: begin
                         if (bflash != 0) bflash <= bflash - 1'b1;
-                        // Prof. Gravity: the well runs out; crush marks slam when their time is up
+                        // Pelt: the well runs out; crush marks slam when their time is up
                         if (gw_t != 0) gw_t <= gw_t - 1'b1;
                         for (i = 0; i < 4; i = i + 1) if (gc_t[i] != 0) begin
                             gc_t[i] <= gc_t[i] - 1'b1;
@@ -1455,7 +1455,7 @@ module game_core (
                             btim <= btim - 1'b1;
                             ph <= PH_EBUL; idx <= 0; sub <= 0;
                         end else if (boss_k == 2'd2) begin
-                            // ---- Prof. Gravity ----
+                            // ---- Pelt ----
                             case (bpat)
                             2'd0: begin        // void orbs: 3 big dark orbs that bounce off the walls
                                 sh_n <= 5'd3; sh_dir <= aim16(bdx, bdy) - 4'd1; sh_step <= 4'd1; sh_spd <= 2'd0;
@@ -1486,7 +1486,7 @@ module game_core (
                             endcase
                             sub <= 3'd3;
                         end else if (boss_k == 2'd1) begin
-                            // ---- Pizza Golem ----
+                            // ---- The Ping ----
                             case (bpat)
                             2'd0: begin        // pizza toss: fan of 3 slices, 4 throws
                                 sh_n <= 5'd3; sh_dir <= aim16(bdx, bdy) - 4'd1; sh_step <= 4'd1; sh_spd <= 2'd1;

@@ -63,14 +63,14 @@ module vga_renderer (
     input  wire         boss_alive,
     input  wire [7:0]   boss_hp, boss_maxhp,
     input  wire         boss_flash,
-    input  wire [1:0]   boss_kind,       // 0 The CPE Hydra, 1 Pizza Golem, 2 Prof. Gravity
+    input  wire [1:0]   boss_kind,       // 0 The CPE Hydra, 1 The Ping, 2 Pelt
     input  wire [239:0] b_x_flat, b_y_flat,
     input  wire [23:0]  b_alive_flat,
     input  wire [71:0]  b_kind_flat,
     input  wire [319:0] k_x_flat, k_y_flat,
     input  wire [31:0]  k_alive_flat, k_big_flat,
     input  wire [95:0]  k_pz_flat,       // 3 bits per enemy bullet: 0 orb, 1 pizza slice, 2 whole pizza, 3 rock, 4 void orb
-    input  wire         gw_on,           // Prof. Gravity's well (black hole), centre gw_x / gw_y
+    input  wire         gw_on,           // Pelt's well (black hole), centre gw_x / gw_y
     input  wire [9:0]   gw_x, gw_y,
     input  wire [3:0]   gc_on, gc_soon,  // gravity-crush marks (centres), about to slam
     input  wire [39:0]  gc_x_flat, gc_y_flat,
@@ -379,13 +379,13 @@ module vga_renderer (
     wire [4:0] fxm1 = p_left_flat[1] ? 5'd31 - fx1[4:0] : fx1[4:0];
     wire [3:0] fpx0, fpx1;
     face_rom u_face0 (.face({1'b0, fsel0}), .row(fy0[4:0]), .col(fxm0), .px(fpx0));
-    // Prof. Gravity wears the TA's face (8), angry (9) below half HP
+    // Pelt wears the TA's face (8), angry (9) below half HP
     // TA face at 1.5x (48 x 48 on screen), chin on the collar: row / col = 2/3 of the screen offset
-    //   Prof. Gravity's chin rests on his collar (49 px above boss_y), the Pizza Golem's on his shoulders (26)
+    //   Pelt's chin rests on his collar (49 px above boss_y), The Ping's on his shoulders (26)
     wire [9:0] bfy = wy - boss_y + ((boss_kind == 2'd2) ? 10'd49 : 10'd26), bfx = wx - boss_x - 10'd8;
     wire [13:0] bfy_m = bfy[5:0] * 8'd171, bfx_m = bfx[5:0] * 8'd171;   // x*171>>8 == x*2/3 for x < 48
     wire [4:0] bf_row = bfy_m[12:8], bf_col = bfx_m[12:8];
-    // TA faces 8 / 9 (Prof. Gravity), golem faces 10 / 11; the angry one below half HP
+    // TA faces 8 / 9 (Pelt), golem faces 10 / 11; the angry one below half HP
     wire [3:0] bfs = ((boss_kind == 2'd2) ? 4'd8 : 4'd10) + (({boss_hp, 1'b0} < {1'b0, boss_maxhp}) ? 4'd1 : 4'd0);
     wire [3:0] bfpx;
     face_rom u_face_b (.face(bfs), .row(bf_row), .col(bf_col), .px(bfpx));
@@ -436,7 +436,7 @@ module vga_renderer (
             end else begin
                 dxc = wx - boss_x;
                 dyc = wy - boss_y;
-                dyt = wy - boss_y + 10'd32;                          // Prof. Gravity is 32 px taller
+                dyt = wy - boss_y + 10'd32;                          // Pelt is 32 px taller
                 if (boss_alive && (boss_kind == 2'd2 || boss_kind == 2'd1) && bfx < 48 && bfy < 48 && bfpx != 4'd0) begin
                     // the photo face (TA / golem) on top of the body
                     h = 1; hface = 1; hfs = bfs; hfpx = bfpx; hfl = boss_flash;
@@ -448,7 +448,7 @@ module vga_renderer (
                     hkey = {1'b0, boss_y} + 11'd32;
                 end else if (boss_alive && boss_kind != 2'd2 && dxc < 64 && dyc < 64) begin
                     // 32x32 boss at 2x: four 16x16 parts per frame (TL TR BL BR, frame A then B)
-                    //   hydra 33-40, Pizza Golem 72-79 (stone grey)
+                    //   hydra 33-40, The Ping 72-79 (stone grey)
                     h = 1; hid = ((boss_kind == 2'd1) ? 7'd72 : 7'd33) + {4'b0, frame_cnt[4], dyc[5], dxc[5]};
                     hrow = dyc[4:1]; hcol = dxc[4:1]; hmain = (boss_kind == 2'd1) ? 3'd7 : 3'd6; hfl = boss_flash;
                     hkey = {1'b0, boss_y} + 11'd32;
@@ -681,7 +681,7 @@ module vga_renderer (
                 else fx_c = frame_cnt[4] ? 12'hE44 : 12'h633;        // empty: blinks red, asking for help
             end
         end
-        // Prof. Gravity's well: a black core, a swirling purple ring, rings that close in
+        // Pelt's well: a black core, a swirling purple ring, rings that close in
         if (gw_on) begin
             fdx = absd(wx, gw_x); fdy = absd(wy, gw_y);
             fd  = odist(fdx, fdy);
@@ -935,9 +935,9 @@ module vga_renderer (
             // ---- boss health bar ----
             if (boss_alive && state == ST_PLAY) begin
                 if (boss_kind == 2'd1) begin
-                    if (s_row == 5'd27 && s_col >= 14 && s_col < 25) begin s_ch = sch("PIZZA GOLEM", 11, s_col - 14); s_color = 12'hFB6; end
+                    if (s_row == 5'd27 && s_col >= 16 && s_col < 24) begin s_ch = sch("THE PING", 8, s_col - 16); s_color = 12'hFB6; end
                 end else if (boss_kind == 2'd2) begin
-                    if (s_row == 5'd27 && s_col >= 13 && s_col < 26) begin s_ch = sch("PROF. GRAVITY", 13, s_col - 13); s_color = 12'hC9F; end
+                    if (s_row == 5'd27 && s_col >= 18 && s_col < 22) begin s_ch = sch("PELT", 4, s_col - 18); s_color = 12'hC9F; end
                 end else
                     if (s_row == 5'd27 && s_col >= 13 && s_col < 26) begin s_ch = sch("THE CPE HYDRA", 13, s_col - 13); s_color = 12'hF8A; end
                 if (y >= 10'd466 && y < 10'd474 && x >= 10'd160 && x < 10'd480) begin
@@ -956,11 +956,11 @@ module vga_renderer (
                         b_ch = (b_col == 8) ? digit(floor_n) : (b_col == 9) ? 8'h2D : digit({1'b0, room_idx});
                 end
                 3'd2: begin                                     // boss
-                    b_odd = 1;
+                    b_odd = (boss_kind == 2'd0);           // even-length names sit on whole columns
                     if (boss_kind == 2'd1) begin
-                        if (b_row == 4'd4 && b_col >= 4 && b_col < 15) begin b_ch = sch("PIZZA GOLEM", 11, b_col - 4); b_color = 12'hFA4; end
+                        if (b_row == 4'd4 && b_col >= 6 && b_col < 14) begin b_ch = sch("THE PING", 8, b_col - 6); b_color = 12'hFA4; end
                     end else if (boss_kind == 2'd2) begin
-                        if (b_row == 4'd4 && b_col >= 3 && b_col < 16) begin b_ch = sch("PROF. GRAVITY", 13, b_col - 3); b_color = 12'hB8F; end
+                        if (b_row == 4'd4 && b_col >= 8 && b_col < 12) begin b_ch = sch("PELT", 4, b_col - 8); b_color = 12'hB8F; end
                     end else
                         if (b_row == 4'd4 && b_col >= 3 && b_col < 16) begin b_ch = sch("THE CPE HYDRA", 13, b_col - 3); b_color = 12'hF6A; end
                     if (s_row == 5'd6 && s_col >= 16 && s_col < 24 && frame_cnt[3]) begin s_ch = sch("! BOSS !", 8, s_col - 16); s_color = 12'hF44; end

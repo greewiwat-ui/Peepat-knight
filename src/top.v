@@ -102,7 +102,7 @@ module top #(
     wire [319:0] k_x, k_y;
     wire [31:0]  k_alive, k_big;
     wire [95:0]  k_pz;        // enemy bullet looks (orb / pizza slice / whole pizza / rock / void orb)
-    wire         gw_on;  wire [9:0] gw_x, gw_y;          // Prof. Gravity's well
+    wire         gw_on;  wire [9:0] gw_x, gw_y;          // Pelt's well
     wire [3:0]   gc_on, gc_soon; wire [39:0] gc_x, gc_y;  // and crush marks
     wire [1:0]   boss_kind;
     wire [159:0] f_x, f_y;

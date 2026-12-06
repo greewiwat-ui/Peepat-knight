@@ -1,4 +1,4 @@
-// tb_golem: checks the Pizza Golem boss (floor 1) in game_core.
+// tb_golem: checks The Ping boss (floor 1) in game_core.
 //
 //   attack 0  pizza toss   : a fan of 3 pizza slices (k_pz 1), 4 throws
 //   attack 1  whole pizza  : one big pizza (k_pz 2) that splits into 8 slices in flight
@@ -46,7 +46,7 @@ module tb_golem;
         g.balive = 1; g.boss_k = 1; g.bx_b = 288; g.by_b = 120; g.bhp = 150; g.bmax = 150;
         g.bintro = 0; g.bpat = 0; g.btim = 0; g.bcnt = 0; g.bang = 0;
         for (k = 0; k < 32; k = k + 1) g.kalv[k] = 0;
-        #1 check(g.boss_kind == 2'd1, "boss_kind output says Pizza Golem");
+        #1 check(g.boss_kind == 2'd1, "boss_kind output says The Ping");
 
         // ---- pizza toss
         heal; frame; count;

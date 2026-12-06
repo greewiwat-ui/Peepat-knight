@@ -150,8 +150,8 @@ module tb_top;
             #400 rst_n = 1;
             wait_frames(2);
             if (rec_part >= 3) begin
-                // README clips: 3 = title + outdoor field, 4 = seminar room, 5 = Pizza Golem,
-                // 6 = Prof. Gravity (the boss is dropped into the arena; its HP is cut below
+                // README clips: 3 = title + outdoor field, 4 = seminar room, 5 = The Ping,
+                // 6 = Pelt (the boss is dropped into the arena; its HP is cut below
                 // half part-way through so the angry face shows)
                 if (rec_part == 3) begin rec_on = 1; wait_frames(70); end
                 btnc = 1; wait_frames(3); btnc = 0; wait_frames((rec_part == 3) ? 3 : 20);
@@ -278,7 +278,7 @@ module tb_top;
             end
             check(room == 4 && dut.u_game.room_type == 3, "doors after room 1-3 lead to the boss");
             check(dut.u_game.balive,                     "the boss appears");
-            check(dut.u_game.boss_k == 2'd1,             "floor 1's boss is the Pizza Golem");
+            check(dut.u_game.boss_k == 2'd1,             "floor 1's boss is The Ping");
             check(dut.u_game.room_pic == 3'd5,           "the boss is fought in the open arena (picture 5)");
             capture(frame + 60);
             t = 0;
@@ -343,7 +343,7 @@ module tb_top;
             check(dut.u_game.room_clear, "all five component types beaten");
             $display("      cleared after %0d frames, score %h", t, score);
         end else if ($test$plusargs("golemshow")) begin
-            // screenshots of the Pizza Golem's three attacks (put straight into the first room)
+            // screenshots of The Ping's three attacks (put straight into the first room)
             #400 rst_n = 1;
             wait_frames(3);
             btnc = 1; wait_frames(2); btnc = 0; wait_frames(5);
@@ -365,7 +365,7 @@ module tb_top;
             end
             btnl = 0;
         end else if ($test$plusargs("profshow")) begin
-            // screenshots of Prof. Gravity's attacks in the boss arena (void orbs, well, crush)
+            // screenshots of Pelt's attacks in the boss arena (void orbs, well, crush)
             #400 rst_n = 1;
             wait_frames(3);
             btnc = 1; wait_frames(2); btnc = 0; wait_frames(5);

@@ -36,7 +36,7 @@ MAINS = [
     ("LED / PCB", 0xF44, 0xA12),   # red LED dome; also the Nexys A7 board's red PCB
     ("boss",      0x3BA, 0x176),
     ("metal",     0xBBC, 0x778),
-    ("burgundy",  0x823, 0x512),   # set 8: Prof. Gravity's scarf (his coat is drawn in fixed greys g / G)
+    ("burgundy",  0x823, 0x512),   # set 8: Pelt's scarf (his coat is drawn in fixed greys g / G)
 ]
 
 SPRITES = [
@@ -780,7 +780,7 @@ MONSTER2_FIRST_ID = len(SPRITES)        # 57
 assert MONSTER2_FIRST_ID == 57, MONSTER2_FIRST_ID
 SPRITES.extend(_m2.SPRITES2)
 
-# bosses (tools/bosses.py): Pizza Golem, 32x32 in four parts per frame
+# bosses (tools/bosses.py): The Ping, 32x32 in four parts per frame
 import bosses as _bosses
 GOLEM_FIRST_ID = len(SPRITES)           # 72
 assert GOLEM_FIRST_ID == 72, GOLEM_FIRST_ID

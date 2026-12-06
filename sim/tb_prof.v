@@ -1,4 +1,4 @@
-// tb_prof: checks Prof. Gravity (floor 2 boss) in game_core.
+// tb_prof: checks Pelt (floor 2 boss) in game_core.
 //
 //   attack 0  void orbs      : 3 big dark orbs (k_pz 4) that bounce off the arena walls
 //   attack 1  gravity well   : a black hole near the knight pulls him in; its core hurts
@@ -50,7 +50,7 @@ module tb_prof;
         g.room_pic_r = 3'd5;                                    // the boss arena
         g.px[0] = 300; g.py[0] = 380;
         boss_at(2'd0);
-        #1 check(g.boss_kind == 2'd2, "boss_kind output says Prof. Gravity");
+        #1 check(g.boss_kind == 2'd2, "boss_kind output says Pelt");
 
         // ---- void orbs
         safe; frame; count;
