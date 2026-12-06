@@ -29,7 +29,7 @@ module bg_rom (
         4'd4:    base = 20'd230400;
         4'd5:    base = 20'd307200;     // boss arena
         4'd6:    base = 20'd384000;     // outdoor field (S14, concert stage)
-        4'd7:    base = 20'd460800;     // seminar room
+        4'd7:    base = 20'd460800;     // 1114 Exploration Room
         4'd8:    base = 20'd537600;     // computer lab
         default: base = 20'd0;
     endcase

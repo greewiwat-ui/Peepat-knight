@@ -45,7 +45,7 @@ module game_core (
     output reg  [2:0]  room_idx,      // 1..5 (5 = boss)
     output reg  [1:0]  room_type,     // 0 battle, 1 treasure, 2 shrine, 3 boss
     output reg  [2:0]  room_tpl,
-    output wire [3:0]  room_pic,      // picture: 1 classroom, 2 lecture hall, 3 meeting room, 4 club room, 5 boss arena, 6 outdoor field, 7 seminar room, 8 computer lab
+    output wire [3:0]  room_pic,      // picture: 1 CPE department hall, 2 lecture hall, 3 1119 Digital Classroom, 4 Common Room, 5 boss arena, 6 field in front of S14, 7 1114 Exploration Room, 8 computer lab
     output reg  [7:0]  door_state,    // 2 bits per side N,E,S,W: 0 sealed 1 locked 2 open
     output reg  [7:0]  door_dest,     // 2 bits per side: room type behind the door
     output reg         room_clear,
