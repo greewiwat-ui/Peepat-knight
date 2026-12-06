@@ -577,7 +577,7 @@ module vga_renderer (
     reg       fx_hit; reg [11:0] fx_c;
     reg [9:0] fdx, fdy, fd, fr;
     always @* begin
-        fx_hit = 0; fx_c = 0;
+        fx_hit = 0; fx_c = 0; fdx = 0; fdy = 0; fd = 0; fr = 0;   // defaults: no latches
         // summoning circles under enemies that are appearing
         for (i = 0; i < 8; i = i + 1) begin
             fdx = absd(wx, e_x_flat[10*i +: 10] + 10'd16);
