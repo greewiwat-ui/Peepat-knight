@@ -431,6 +431,33 @@ module tb_top;
             capture(frame + 1);
             wait_frames(3);
             btnl = 0;
+        end else if ($test$plusargs("arsenal")) begin
+            // screenshot: the six CPE / KMUTT weapons on the floor, their bullets in the air,
+            // and the knights holding two of them
+            sw[0] = 1;
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(3);
+            @(negedge clk);
+            dut.u_game.room_pic_r = 4'd5;
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
+            dut.u_game.px[0] = 10'd120; dut.u_game.py[0] = 10'd150; dut.u_game.pw0[0] = 3'd1;
+            dut.u_game.px[1] = 10'd480; dut.u_game.py[1] = 10'd150; dut.u_game.pw0[1] = 3'd3;
+            for (t = 0; t < 6; t = t + 1) begin
+                dut.u_game.ialv[t] = 1; dut.u_game.itype[t] = 3'd4; dut.u_game.idata[t] = t;
+                dut.u_game.ix[t] = 10'd72 + 10'd88 * t; dut.u_game.iy[t] = 10'd250; dut.u_game.ilock[t] = 7'd127;
+            end
+            for (t = 0; t < 18; t = t + 1) begin
+                dut.u_game.balv[t] = 1; dut.u_game.bkind[t] = t / 3; dut.u_game.bspd[t] = 0;
+                dut.u_game.bdir[t] = 4'd4; dut.u_game.blife[t] = 6'd63; dut.u_game.bown[t] = 0; dut.u_game.bdmg[t] = 0;
+                dut.u_game.bxq[t] = {10'd80 + 10'd88 * (t / 3) + 10'd16 * (t % 3), 2'b0};
+                dut.u_game.byq[t] = {10'd330 + 10'd14 * (t % 3), 2'b0};
+            end
+            wait_frames(1);
+            capture(frame + 1);
+            check(1, "arsenal screenshot");
+            wait_frames(3);
         end else if ($test$plusargs("revive")) begin
             // screenshots: P2 has fallen (grey), P1 stands next to him and the revive bar fills
             sw[0] = 1;

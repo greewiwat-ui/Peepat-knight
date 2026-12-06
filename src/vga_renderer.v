@@ -92,6 +92,75 @@ module vga_renderer (
     // =====================================================================
     // Small helper functions
     // =====================================================================
+    // ---- player bullets: CPE / KMUTT weapons, little pictures, 2 bits a pixel (0 = clear) ----
+    //   0 ant (ant gun), 1 goose (goose gun), 2 spark (multimeter), 5 sine wave (oscilloscope): 8x8
+    function [1:0] pbul8(input [2:0] k, input [2:0] x, input [2:0] y);
+        reg [15:0] r;
+        begin
+            case ({k, y})
+                6'o00: r = 16'h0004;
+                6'o01: r = 16'h0011;
+                6'o02: r = 16'h2828;
+                6'o03: r = 16'hBEAE;
+                6'o04: r = 16'hAA2A;
+                6'o05: r = 16'h1110;
+                6'o06: r = 16'h4041;
+                6'o11: r = 16'h00F0;
+                6'o12: r = 16'h00F5;
+                6'o13: r = 16'h03C0;
+                6'o14: r = 16'h3FC0;
+                6'o15: r = 16'hFFE0;
+                6'o16: r = 16'h2A80;
+                6'o20: r = 16'h00C0;
+                6'o21: r = 16'h03C0;
+                6'o22: r = 16'h0F00;
+                6'o23: r = 16'h2FFE;
+                6'o24: r = 16'h00F0;
+                6'o25: r = 16'h03C0;
+                6'o26: r = 16'h0C00;
+                6'o51: r = 16'h3C00;
+                6'o52: r = 16'hC300;
+                6'o53: r = 16'h8383;
+                6'o54: r = 16'h00EB;
+                6'o55: r = 16'h003C;
+                default: r = 16'h0000;
+            endcase
+            pbul8 = r[5'd15 - {1'b0, x, 1'b0} -: 2];
+        end
+    endfunction
+    //   3 lightning bolt (power supply), 4 giant orange (orange staff): 12x12
+    function [1:0] pbul12(input orange, input [3:0] x, input [3:0] y);
+        reg [23:0] r;
+        begin
+            case ({orange, y})
+                5'd0: r = 24'h02B000;
+                5'd1: r = 24'h0BE000;
+                5'd2: r = 24'h2F8000;
+                5'd3: r = 24'hBE8000;
+                5'd4: r = 24'hBFAA80;
+                5'd5: r = 24'hABFFE0;
+                5'd6: r = 24'h02FFA0;
+                5'd7: r = 24'h02FE00;
+                5'd8: r = 24'h0BE000;
+                5'd9: r = 24'h2F8000;
+                5'd10: r = 24'h2E0000;
+                5'd11: r = 24'h200000;
+                5'd16: r = 24'h000500;
+                5'd17: r = 24'h001400;
+                5'd18: r = 24'h02AA80;
+                5'd19: r = 24'h0AFEA0;
+                5'd20: r = 24'h2BFAA8;
+                5'd21: r = 24'h2BEAA8;
+                5'd22: r = 24'h2AAAA8;
+                5'd23: r = 24'h2AAAA8;
+                5'd24: r = 24'h2AAAA8;
+                5'd25: r = 24'h0AAAA0;
+                5'd26: r = 24'h02AA80;
+                default: r = 24'h000000;
+            endcase
+            pbul12 = (x < 4'd12) ? r[5'd23 - {x, 1'b0} -: 2] : 2'd0;
+        end
+    endfunction
     // a fallen hero: grey with a cold tint, (r + 2g + b) / 4
     function [11:0] greyc(input [11:0] c);
         reg [5:0] l;
@@ -495,26 +564,39 @@ module vga_renderer (
     reg [9:0] bdx, bdy, pdx, pdy;
     reg [3:0] ad;
     always @* begin
-        pb_hit = 0; pb_c = 0; kb_hit = 0; kb_c = 0;
+        pb_hit = 0; pb_c = 0; kb_hit = 0; kb_c = 0; bdx = 0; bdy = 0; pdx = 0; pdy = 0; ad = 0;
         for (i = 0; i < 24; i = i + 1) begin
             bdx = wx - b_x_flat[10*i +: 10];
             bdy = wy - b_y_flat[10*i +: 10];
             if (b_alive_flat[i]) begin
                 if (b_kind_flat[3*i +: 3] == 3'd3 || b_kind_flat[3*i +: 3] == 3'd4) begin
-                    // 12x12 laser / fireball
-                    ad = (bdx[3:0] < 6 ? 4'd5 - bdx[3:0] : bdx[3:0] - 4'd6) + (bdy[3:0] < 6 ? 4'd5 - bdy[3:0] : bdy[3:0] - 4'd6);
-                    if (bdx < 12 && bdy < 12 && ad <= 4'd7) begin
+                    // 12x12: the power supply's lightning bolt (flickers left / right) or a giant orange
+                    pdx = (b_kind_flat[3*i +: 3] == 3'd3 && frame_cnt[1]) ? 10'd11 - bdx : bdx;
+                    if (bdx < 12 && bdy < 12 && pbul12(b_kind_flat[3*i] == 1'b0, pdx[3:0], bdy[3:0]) != 2'd0) begin
                         pb_hit = 1;
-                        if (b_kind_flat[3*i +: 3] == 3'd3) pb_c = (ad <= 4'd3) ? 12'hEFF : 12'h3DF;
-                        else pb_c = (ad <= 4'd2) ? 12'hFF8 : (ad <= 4'd4) ? 12'hFA2 : (frame_cnt[1] ? 12'hF42 : 12'hC21);
+                        case ({b_kind_flat[3*i], pbul12(b_kind_flat[3*i] == 1'b0, pdx[3:0], bdy[3:0])})
+                            3'b110:  pb_c = 12'h3DF;   // bolt edge
+                            3'b111:  pb_c = 12'hEFF;   // bolt core
+                            3'b001:  pb_c = 12'h4B3;   // orange leaf
+                            3'b010:  pb_c = 12'hF82;   // orange
+                            default: pb_c = 12'hFD8;   // shine
+                        endcase
                     end
-                end else if (bdx < 8 && bdy < 8 && bmask8(bdx[2:0], bdy[2:0])) begin
+                end else if (bdx + 10'd4 < 10'd16 && bdy + 10'd4 < 10'd16 &&
+                             pbul8(b_kind_flat[3*i +: 3], bdx[3:1] + 3'd2, bdy[3:1] + 3'd2) != 2'd0) begin
+                    // 8x8 picture drawn at 2x (16x16) around the bullet's 8x8 hit box
                     pb_hit = 1;
-                    case (b_kind_flat[3*i +: 3])
-                        3'd1:    pb_c = (bdx[2:1] == 2'd1 || bdx[2:1] == 2'd2) && (bdy[2:1] == 2'd1 || bdy[2:1] == 2'd2) ? 12'hFC6 : 12'hE72;
-                        3'd2:    pb_c = (bdx[2:1] == 2'd1 || bdx[2:1] == 2'd2) && (bdy[2:1] == 2'd1 || bdy[2:1] == 2'd2) ? 12'hFFF : 12'hFE5;
-                        3'd5:    pb_c = (bdx[2:1] == 2'd1 || bdx[2:1] == 2'd2) && (bdy[2:1] == 2'd1 || bdy[2:1] == 2'd2) ? 12'hFDF : 12'hB5F;
-                        default: pb_c = (bdx[2:1] == 2'd1 || bdx[2:1] == 2'd2) && (bdy[2:1] == 2'd1 || bdy[2:1] == 2'd2) ? 12'hFFE : 12'hFC2;
+                    case ({b_kind_flat[3*i +: 3], pbul8(b_kind_flat[3*i +: 3], bdx[3:1] + 3'd2, bdy[3:1] + 3'd2)})
+                        5'b000_01: pb_c = 12'h210;     // ant: legs
+                        5'b000_10: pb_c = 12'h732;     //      body
+                        5'b000_11: pb_c = 12'hE85;     //      shine
+                        5'b001_01: pb_c = 12'hF92;     // goose: beak
+                        5'b001_10: pb_c = 12'h99A;     //        shadow
+                        5'b001_11: pb_c = 12'hFFF;     //        feathers
+                        5'b010_10: pb_c = 12'hE33;     // multimeter spark: red probe tips
+                        5'b010_11: pb_c = 12'hFF8;     //                   spark
+                        5'b101_10: pb_c = 12'h1A3;     // oscilloscope trace: glow
+                        default:   pb_c = 12'h6F6;     //                     trace
                     endcase
                 end
             end
@@ -889,12 +971,12 @@ module vga_renderer (
                 3'd5: begin                                     // weapon name, rainbow
                     b_rain = 1;
                     case (bw)
-                        3'd0: begin b_odd = 0; if (b_row == 4'd4 && b_col >= 7 && b_col < 13) b_ch = sch("PISTOL", 6, b_col - 7); end
-                        3'd1: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 6 && b_col < 13) b_ch = sch("SHOTGUN", 7, b_col - 6); end
-                        3'd2: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 6 && b_col < 13) b_ch = sch("UZI SMG", 7, b_col - 6); end
-                        3'd3: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 7 && b_col < 12) b_ch = sch("LASER", 5, b_col - 7); end
-                        3'd4: begin b_odd = 0; if (b_row == 4'd4 && b_col >= 5 && b_col < 15) b_ch = sch("FIRE STAFF", 10, b_col - 5); end
-                        default: begin b_odd = 0; if (b_row == 4'd4 && b_col >= 5 && b_col < 15) b_ch = sch("NOVA STAFF", 10, b_col - 5); end
+                        3'd0: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 6 && b_col < 13) b_ch = sch("ANT GUN", 7, b_col - 6); end
+                        3'd1: begin b_odd = 1; if (b_row == 4'd4 && b_col >= 5 && b_col < 14) b_ch = sch("GOOSE GUN", 9, b_col - 5); end
+                        3'd2: begin b_odd = 0; if (b_row == 4'd4 && b_col >= 5 && b_col < 15) b_ch = sch("MULTIMETER", 10, b_col - 5); end
+                        3'd3: begin b_odd = 0; if (b_row == 4'd4 && b_col >= 4 && b_col < 16) b_ch = sch("POWER SUPPLY", 12, b_col - 4); end
+                        3'd4: begin b_odd = 0; if (b_row == 4'd4 && b_col >= 4 && b_col < 16) b_ch = sch("ORANGE STAFF", 12, b_col - 4); end
+                        default: begin b_odd = 0; if (b_row == 4'd4 && b_col >= 4 && b_col < 16) b_ch = sch("OSCILLOSCOPE", 12, b_col - 4); end
                     endcase
                     if (s_row == 5'd10 && s_col >= 17 && s_col < 23) begin
                         s_ch = (s_col == 6'd22) ? digit({2'b0, blv} + 4'd1) : sch("LEVEL ", 6, s_col - 17);
