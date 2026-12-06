@@ -110,7 +110,7 @@ def room2_layout():
 
 
 # --------------------------------------------------------------------------
-# Room 3: meeting room with two groups of three long tables. Only the table
+# Room 3: room 1119 with two groups of three long tables. Only the table
 # tops are solid: the chairs between two tables are left free, so there is a
 # 40 px gap between the rows to walk through (a knight needs 24 px). The
 # knight is drawn over the chairs while he walks there. Screen pixels (640 x 480).
@@ -145,7 +145,7 @@ def room3_layout(tables=True):
 
 
 # --------------------------------------------------------------------------
-# Room 4: club room / store room. A long table with chairs in the middle,
+# Room 4: Common Room / store room. A long table with chairs in the middle,
 # stacked boxes, a cabinet and a Christmas tree on the left, boxes and a
 # whiteboard on the right, a sofa bottom-left. Screen pixels (640 x 480).
 # Free floor: a loop all round the table (over the chairs, and the floor
@@ -219,7 +219,7 @@ def room6_layout():
 
 
 # --------------------------------------------------------------------------
-# Room 7: seminar room. Three groups of two tables with chairs, a row of chairs
+# Room 7: room 1114. Three groups of two tables with chairs, a row of chairs
 # along the left wall, the lecturer's desk and a whiteboard on the right, a
 # blue notice board bottom-right, one more table bottom-left. Only the table
 # tops are solid, so heroes walk between the chairs. Picture is 1280 x 960:
@@ -308,7 +308,7 @@ ROOMS = [
     ("room2_lecture_hall.png", room2_layout),
     ("room3_meeting_room.png", room3_layout),
     ("room4_club_room.png",    room4_layout),
-    # 5: the boss arena -- the meeting room with its tables taken out (tools/make_arena.py)
+    # 5: the boss arena -- room 1119 with its tables taken out (tools/make_arena.py)
     ("room5_boss_arena.png",   lambda: room3_layout(tables=False)),
     ("room6_outdoor_field.png", room6_layout),
     ("room7_seminar_room.png",  room7_layout),

@@ -37,7 +37,7 @@ task bot_step;
                     end
                 if (bot_ty < 172) bot_ty = 172;
                 if (bot_ty > 410) bot_ty = 410;
-            end else if (dut.u_game.room_pic == 3 || dut.u_game.room_pic == 4) begin  // meeting / club room: the open strip in front
+            end else if (dut.u_game.room_pic == 3 || dut.u_game.room_pic == 4) begin  // meeting / Common Room: the open strip in front
                 bot_tx = 304 + (((bot_t % 160) < 80) ? -120 : 120);
                 bot_ty = (dut.u_game.room_pic == 4) ? 404 : 392;
             end else begin

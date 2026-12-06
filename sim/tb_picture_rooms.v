@@ -1,7 +1,7 @@
 // tb_picture_rooms: in the lecture hall a knight can walk along each gap
-// between the rows of benches, and in the meeting room along each gap between
+// between the rows of benches, and in room 1119 along each gap between
 // the rows of chairs of both table groups; the tables still block him. In the
-// club room the floor round the big table (over the chairs) is free and the
+// Common Room the floor round the big table (over the chairs) is free and the
 // table blocks.
 `timescale 1ns/1ps
 module tb_picture_rooms;
@@ -66,7 +66,7 @@ module tb_picture_rooms;
         cmd = 0;
         if (g.py[0] + 27 < 216) $display("PASS  bench edge blocks: stopped at y=%0d", g.py[0]);
         else begin $display("FAIL  walked into the bench: y=%0d", g.py[0]); fails = fails + 1; end
-        // ---- meeting room: the chair rows between the tables ----
+        // ---- room 1119: the chair rows between the tables ----
         @(negedge clk); g.room_pic_r = 2'd3;
         frame;
         for (gy = 0; gy < 2; gy = gy + 1) begin
@@ -75,56 +75,56 @@ module tb_picture_rooms;
             cmd = 7'b0000100;
             for (f = 0; f < 160; f = f + 1) begin g.pinv[0] = 63; frame; end
             cmd = 0;
-            if (g.px[0] < 110) $display("PASS  meeting room, left tables, gap %0d: walked to x=%0d", gy, g.px[0]);
-            else begin $display("FAIL  meeting room, left tables, gap %0d: stopped at x=%0d", gy, g.px[0]); fails = fails + 1; end
+            if (g.px[0] < 110) $display("PASS  room 1119, left tables, gap %0d: walked to x=%0d", gy, g.px[0]);
+            else begin $display("FAIL  room 1119, left tables, gap %0d: stopped at x=%0d", gy, g.px[0]); fails = fails + 1; end
             // right group: from the middle aisle to the right
             @(negedge clk); g.px[0] = 330; g.py[0] = (gy == 0) ? 212 : 284;
             cmd = 7'b0001000;
             for (f = 0; f < 160; f = f + 1) begin g.pinv[0] = 63; frame; end
             cmd = 0;
-            if (g.px[0] > 540) $display("PASS  meeting room, right tables, gap %0d: walked to x=%0d", gy, g.px[0]);
-            else begin $display("FAIL  meeting room, right tables, gap %0d: stopped at x=%0d", gy, g.px[0]); fails = fails + 1; end
+            if (g.px[0] > 540) $display("PASS  room 1119, right tables, gap %0d: walked to x=%0d", gy, g.px[0]);
+            else begin $display("FAIL  room 1119, right tables, gap %0d: stopped at x=%0d", gy, g.px[0]); fails = fails + 1; end
         end
         // walking down out of a gap stops at the next table top
         @(negedge clk); g.px[0] = 200; g.py[0] = 212; cmd = 7'b0000010;
         for (f = 0; f < 60; f = f + 1) begin g.pinv[0] = 63; frame; end
         cmd = 0;
-        if (g.py[0] + 27 < 248) $display("PASS  meeting room table blocks: stopped at y=%0d", g.py[0]);
+        if (g.py[0] + 27 < 248) $display("PASS  room 1119 table blocks: stopped at y=%0d", g.py[0]);
         else begin $display("FAIL  walked into the table: y=%0d", g.py[0]); fails = fails + 1; end
 
-        // ---- club room ----
+        // ---- Common Room ----
         @(negedge clk); g.room_pic_r = 3'd4;
         frame;
         @(negedge clk); g.px[0] = 180; g.py[0] = 396; cmd = 7'b0000001;     // up the aisle left of the table
         for (f = 0; f < 140; f = f + 1) begin g.pinv[0] = 63; frame; end
         cmd = 0;
-        if (g.py[0] < 210) $display("PASS  club room: walked up the left aisle to y=%0d", g.py[0]);
-        else begin $display("FAIL  club room: stuck in the left aisle at y=%0d", g.py[0]); fails = fails + 1; end
+        if (g.py[0] < 210) $display("PASS  Common Room: walked up the left aisle to y=%0d", g.py[0]);
+        else begin $display("FAIL  Common Room: stuck in the left aisle at y=%0d", g.py[0]); fails = fails + 1; end
         @(negedge clk); g.px[0] = 300; g.py[0] = 400; cmd = 7'b0000001;     // straight at the table
         for (f = 0; f < 40; f = f + 1) begin g.pinv[0] = 63; frame; end
         cmd = 0;
-        if (g.py[0] + 4 >= 376) $display("PASS  club room: the table blocks (stopped at y=%0d)", g.py[0]);
-        else begin $display("FAIL  club room: walked into the table: y=%0d", g.py[0]); fails = fails + 1; end
+        if (g.py[0] + 4 >= 376) $display("PASS  Common Room: the table blocks (stopped at y=%0d)", g.py[0]);
+        else begin $display("FAIL  Common Room: walked into the table: y=%0d", g.py[0]); fails = fails + 1; end
         @(negedge clk); g.px[0] = 330; g.py[0] = 400; cmd = 7'b0001000;     // right, round to the corner
         for (f = 0; f < 40; f = f + 1) begin g.pinv[0] = 63; frame; end
         cmd = 7'b0000001;
         for (f = 0; f < 80; f = f + 1) begin g.pinv[0] = 63; frame; end
         cmd = 0;
-        if (g.py[0] < 330) $display("PASS  club room: reached the right corner (%0d,%0d)", g.px[0], g.py[0]);
-        else begin $display("FAIL  club room: could not reach the right corner (%0d,%0d)", g.px[0], g.py[0]); fails = fails + 1; end
+        if (g.py[0] < 330) $display("PASS  Common Room: reached the right corner (%0d,%0d)", g.px[0], g.py[0]);
+        else begin $display("FAIL  Common Room: could not reach the right corner (%0d,%0d)", g.px[0], g.py[0]); fails = fails + 1; end
 
         @(negedge clk); g.px[0] = 214; g.py[0] = 396; cmd = 7'b0000001;     // up over the left chairs
         for (f = 0; f < 140; f = f + 1) begin g.pinv[0] = 63; frame; end
         cmd = 0;
-        if (g.py[0] < 200) $display("PASS  club room: walked up past the chairs to y=%0d", g.py[0]);
-        else begin $display("FAIL  club room: stuck by the chairs at y=%0d", g.py[0]); fails = fails + 1; end
+        if (g.py[0] < 200) $display("PASS  Common Room: walked up past the chairs to y=%0d", g.py[0]);
+        else begin $display("FAIL  Common Room: stuck by the chairs at y=%0d", g.py[0]); fails = fails + 1; end
 
         // the office chair on its own in the bottom-right corner blocks
         @(negedge clk); g.px[0] = 430; g.py[0] = 372; cmd = 7'b0001000;
         for (f = 0; f < 50; f = f + 1) begin g.pinv[0] = 63; frame; end
         cmd = 0;
-        if (g.px[0] + 27 < 488) $display("PASS  club room: the lone office chair blocks (stopped at x=%0d)", g.px[0]);
-        else begin $display("FAIL  club room: walked through the office chair: x=%0d", g.px[0]); fails = fails + 1; end
+        if (g.px[0] + 27 < 488) $display("PASS  Common Room: the lone office chair blocks (stopped at x=%0d)", g.px[0]);
+        else begin $display("FAIL  Common Room: walked through the office chair: x=%0d", g.px[0]); fails = fails + 1; end
 
         // the back door: wall while locked, an exit once the room is cleared
         @(negedge clk); g.door_state = 8'b00_01_00_01; g.room_clear = 0;      // N and S locked
@@ -133,16 +133,16 @@ module tb_picture_rooms;
         g.px[0] = 367; g.py[0] = 178; cmd = 7'b0000001;
         for (f = 0; f < 30; f = f + 1) begin g.pinv[0] = 63; g.ex[7] = 560; g.ey[7] = 410; frame; end
         cmd = 0;
-        if (g.py[0] >= 160 && g.py[0] < 178) $display("PASS  club room: locked back door is a wall (stopped at y=%0d)", g.py[0]);
-        else begin $display("FAIL  club room: walked into the locked back door: y=%0d", g.py[0]); fails = fails + 1; end
+        if (g.py[0] >= 160 && g.py[0] < 178) $display("PASS  Common Room: locked back door is a wall (stopped at y=%0d)", g.py[0]);
+        else begin $display("FAIL  Common Room: walked into the locked back door: y=%0d", g.py[0]); fails = fails + 1; end
         @(negedge clk); g.ealive[7] = 0;
         g.door_state = 8'b00_10_00_10; g.room_clear = 1; g.door_dest = 8'b00_00_00_01;   // open; treasure behind N
         x0 = g.room_idx;
         cmd = 7'b0000001;
         for (f = 0; f < 40 && g.room_idx == x0; f = f + 1) begin g.pinv[0] = 63; frame; end
         cmd = 0;
-        if (g.room_idx == x0 + 1 && g.room_type == 1) $display("PASS  club room: the open back door leads on (to a treasure room)");
-        else begin $display("FAIL  club room: back door did not lead on (room %0d type %0d, y=%0d)", g.room_idx, g.room_type, g.py[0]); fails = fails + 1; end
+        if (g.room_idx == x0 + 1 && g.room_type == 1) $display("PASS  Common Room: the open back door leads on (to a treasure room)");
+        else begin $display("FAIL  Common Room: back door did not lead on (room %0d type %0d, y=%0d)", g.room_idx, g.room_type, g.py[0]); fails = fails + 1; end
         @(negedge clk); g.room_pic_r = 3'd4; g.room_clear = 0; frame;
 
         // all the way round the big table: left, up, right along the back, down
@@ -157,9 +157,9 @@ module tb_picture_rooms;
         cmd = 7'b0000010; for (f = 0; f < 90; f = f + 1) begin g.pinv[0] = 63; frame; end   // down the right side
         cmd = 0;
         if (x0 < 190 && x1 > 420 && g.py[0] > 376)
-            $display("PASS  club room: walked round the table (back lane y=%0d, reached x=%0d, back to y=%0d)", x0, x1, g.py[0]);
+            $display("PASS  Common Room: walked round the table (back lane y=%0d, reached x=%0d, back to y=%0d)", x0, x1, g.py[0]);
         else begin
-            $display("FAIL  club room: could not walk round the table (back lane y=%0d, x=%0d, end y=%0d)", x0, x1, g.py[0]);
+            $display("FAIL  Common Room: could not walk round the table (back lane y=%0d, x=%0d, end y=%0d)", x0, x1, g.py[0]);
             fails = fails + 1;
         end
 
@@ -168,7 +168,7 @@ module tb_picture_rooms;
         side_door(3'd1, 2'd3, 10'd40,  10'd384, "classroom W");
         side_door(3'd2, 2'd1, 10'd560, 10'd320, "lecture hall E");
         side_door(3'd2, 2'd3, 10'd40,  10'd320, "lecture hall W");
-        side_door(3'd3, 2'd3, 10'd40,  10'd404, "meeting room W");
+        side_door(3'd3, 2'd3, 10'd40,  10'd404, "room 1119 W");
 
         if (fails == 0) $display("ALL CHECKS PASSED");
         $finish;

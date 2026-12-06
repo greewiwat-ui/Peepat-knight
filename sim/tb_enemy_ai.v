@@ -1,7 +1,7 @@
 // tb_enemy_ai: checks that an enemy blocked by furniture finds its way around
 // it (wall-following detour) instead of getting stuck forever.
 //
-// Scene: the meeting room. A resistor starts in the open strip above the
+// Scene: room 1119. A resistor starts in the open strip above the
 // left group of tables; the hero is in the strip below it, strafing left and
 // right. Walking straight down runs into a table top, so the resistor has to
 // slide along the tables and find a way down, through the chair rows or round
@@ -29,7 +29,7 @@ module tb_enemy_ai;
         repeat (6) frame;                                  // let the first wave spawn
 
         @(negedge clk);
-        g.room_pic_r = 2'd3;                               // the meeting room
+        g.room_pic_r = 2'd3;                               // room 1119
         for (i = 1; i < 8; i = i + 1) g.ealive[i] = 0;
         for (i = 0; i < 8; i = i + 1) g.ialv[i] = 0;
         g.ealive[0] = 1; g.etype[0] = 0; g.ex[0] = 200; g.ey[0] = 120; g.edet[0] = 0;

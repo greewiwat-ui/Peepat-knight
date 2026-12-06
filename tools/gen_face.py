@@ -125,9 +125,10 @@ def main():
     for f, pal in enumerate(pals):
         for i, v in enumerate(pal):
             o.append(f"            8'h{f * 16 + i:02X}: rgb = 12'h{v:03X};")
-    # 13: no picture, only colours -- the Hydra's long necks are drawn by the renderer with these
+    # 13: no picture, only colours -- the Hydra's manes, spikes and horns are drawn by the renderer with these
     #     1 outline, 2 dark scales, 3 light scales, 4 orange ring
-    for i, v in enumerate((0x112, 0x176, 0x3BA, 0xF92), start=1):
+    #     5 horn, 6 horn tip
+    for i, v in enumerate((0x112, 0x176, 0x3BA, 0xF92, 0xDDB, 0xEED), start=1):
         o.append(f"            8'h{13 * 16 + i:02X}: rgb = 12'h{v:03X};   // Hydra neck")
     o += ["            default: rgb = 12'h000;", "        endcase", "    end", "endmodule"]
     with open(os.path.join(ROOT, "src", "face_rom.v"), "w") as fh:

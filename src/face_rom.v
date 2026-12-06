@@ -652,6 +652,8 @@ module face_palette (
             8'hD2: rgb = 12'h176;   // Hydra neck
             8'hD3: rgb = 12'h3BA;   // Hydra neck
             8'hD4: rgb = 12'hF92;   // Hydra neck
+            8'hD5: rgb = 12'hDDB;   // Hydra neck
+            8'hD6: rgb = 12'hEED;   // Hydra neck
             default: rgb = 12'h000;
         endcase
     end

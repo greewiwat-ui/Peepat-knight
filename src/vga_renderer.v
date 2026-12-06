@@ -387,40 +387,86 @@ module vga_renderer (
     wire [4:0] bf_row = bfy_m[12:8], bf_col = bfx_m[12:8];
     // TA faces 8 / 9 (Pelt), golem faces 10 / 11; the angry one below half HP
     wire [3:0] bfs = ((boss_kind == 2'd2) ? 4'd8 : 4'd10) + (({boss_hp, 1'b0} < {1'b0, boss_maxhp}) ? 4'd1 : 4'd0);
-    // The CPE Hydra's three heads are photo faces at 1.5x (48 x 48), like the other bosses,
-    // each on a long neck: The Ping on the left (10 / 11), a new face in the middle (12),
-    // Pelt on the right (8 / 9). Heads (box top-left, from the body's top-left corner):
-    // left (-44, -44), middle (8, -64), right (61, -44). They bob with the body
-    // (frame B: middle up 2 px, sides down 2 px).
-    wire       hbob = frame_cnt[4];
-    wire [9:0] hcx = wx - boss_x - 10'd8,  hcy = wy - boss_y + 10'd64 + (hbob ? 10'd2 : 10'd0);
-    wire [9:0] hlx = wx - boss_x + 10'd44, hly = wy - boss_y + 10'd44 - (hbob ? 10'd2 : 10'd0);
-    wire [9:0] hrx = wx - boss_x - 10'd61;
-    wire hin_c = (hcx < 10'd48) && (hcy < 10'd48);
-    wire hin_l = (hlx < 10'd48) && (hly < 10'd48);
-    wire hin_r = (hrx < 10'd48) && (hly < 10'd48);
+    // The CPE Hydra: a three-necked dragon (sprite 33-40 drawn at 3x, 96x96, top-left at
+    // (boss_x - 16, boss_y - 32)). On the end of each neck sits a photo face at 1.5x (48x48)
+    // inside a scaly mane with spikes and two horns (drawn here, colours = face palette 13):
+    // The Ping on the left (10 / 11), a new face in the middle (12), Pelt on the right (8 / 9).
+    // Head centres from (boss_x, boss_y): left (-20, -31), middle (33, -58), right (86, -31);
+    // they follow the body's two frames and each also bobs 0..3 px on its own beat (side
+    // heads sway outwards too), twice as fast once the Hydra is angry (below half HP).
     wire hangry = ({boss_hp, 1'b0} < {1'b0, boss_maxhp});
-    wire [9:0] hsy = hin_c ? hcy : hly;
-    wire [9:0] hsx = hin_c ? hcx : hin_l ? hlx : hrx;
-    wire [13:0] hsy_m = hsy[5:0] * 8'd171, hsx_m = hsx[5:0] * 8'd171;   // 2/3: 48 px -> 32 face pixels
+    wire [2:0] hph = hangry ? frame_cnt[5:3] : frame_cnt[6:4];
+    function [10:0] tri4(input [2:0] t);                  // 0 1 2 3 3 2 1 0
+        tri4 = {9'b0, t[2] ? ~t[1:0] : t[1:0]};
+    endfunction
+    wire [10:0] hf3 = frame_cnt[4] ? 11'd3 : 11'd0;
+    wire [10:0] oc = tri4(hph), ol = tri4(hph + 3'd3), orr = tri4(hph + 3'd5);
+    wire [10:0] sl = tri4(hph + 3'd6), sr = tri4(hph + 3'd1);
+    wire [10:0] wx1 = {1'b0, wx} - {1'b0, boss_x}, wy1 = {1'b0, wy} - {1'b0, boss_y};
+    // offsets from each head centre (11-bit two's complement)
+    wire [10:0] hdx_c = wx1 - 11'd33,       hdy_c = wy1 + 11'd58 + hf3 - oc;
+    wire [10:0] hdx_l = wx1 + 11'd20 + sl,  hdy_l = wy1 + 11'd31 - hf3 - ol;
+    wire [10:0] hdx_r = wx1 - 11'd86 - sr,  hdy_r = wy1 + 11'd31 - hf3 - orr;
+    function [10:0] mag(input [10:0] v); mag = v[10] ? -v : v; endfunction
+    function [21:0] dist2(input [10:0] dx, input [10:0] dy);
+        reg [10:0] ax, ay;
+        begin ax = mag(dx); ay = mag(dy); dist2 = ax * ax + ay * ay; end
+    endfunction
+    // mane / spikes / horns around one head: palette-13 index, 0 = nothing
+    //   1 outline, 2 dark scales, 3 light scales, 4 orange spike, 5 horn, 6 horn tip
+    function [3:0] dframe(input [10:0] dx, input [10:0] dy);
+        reg [10:0] ax, ay, r, pp, u, v;
+        reg [21:0] d2;
+        reg [15:0] t, hc, h90, df, lim;
+        begin
+            dframe = 4'd0;
+            ax = mag(dx); ay = mag(dy);
+            if (ax < 11'd48 && ay < 11'd48) begin
+                d2 = ax * ax + ay * ay;
+                // horns: from just above the mane, curving up and out
+                if (dy[10] && ay >= 11'd18 && ay <= 11'd46) begin
+                    t   = {5'b0, ay} - 16'd18;                       // 0..28 up the horn
+                    hc  = 16'd1080 + 16'd40 * t + t * t;             // centre line x90
+                    h90 = 16'd90 * {5'b0, ax};
+                    df  = (h90 > hc) ? h90 - hc : hc - h90;
+                    lim = 16'd540 - 16'd15 * t;
+                    if (df <= lim)
+                        dframe = (df > lim - 16'd135 || ay >= 11'd45) ? 4'd1 : (t > 16'd16) ? 4'd6 : 4'd5;
+                end
+                if (dframe == 4'd0) begin
+                    if (d2 <= 22'd900)
+                        dframe = (d2 > 22'd784) ? 4'd1 : (d2 > 22'd576) ? 4'd2 : 4'd3;
+                    else begin
+                        // spikes: up, left, right (axis) and the four diagonals
+                        if (ax <= 11'd4 && dy[10]) begin r = ay; pp = ax; end
+                        else if (ay <= 11'd4)      begin r = ax; pp = ay; end
+                        else                       begin r = 11'd0; pp = 11'd0; end
+                        if (r > 11'd29 && r < 11'd38 && 20 * pp < 9 * (11'd38 - r))
+                            dframe = (20 * pp + 20 >= 9 * (11'd38 - r)) ? 4'd1 : 4'd4;
+                        u = ax + ay; v = (ax > ay) ? ax - ay : ay - ax;
+                        if (u > 11'd41 && u < 11'd54 && 20 * v < 9 * (11'd54 - u))
+                            dframe = (20 * v + 20 >= 9 * (11'd54 - u)) ? 4'd1 : 4'd4;
+                    end
+                end
+            end
+        end
+    endfunction
+    wire [21:0] hd2_c = dist2(hdx_c, hdy_c), hd2_l = dist2(hdx_l, hdy_l), hd2_r = dist2(hdx_r, hdy_r);
+    wire hin_c = (hd2_c <= 22'd900), hin_l = (hd2_l <= 22'd900), hin_r = (hd2_r <= 22'd900);
+    wire [10:0] hfx = (hin_c ? hdx_c : hin_l ? hdx_l : hdx_r) + 11'd24;   // 0..47 in the face box
+    wire [10:0] hfy = (hin_c ? hdy_c : hin_l ? hdy_l : hdy_r) + 11'd24;
+    wire [13:0] hsy_m = hfy[5:0] * 8'd171, hsx_m = hfx[5:0] * 8'd171;   // 2/3: 48 px -> 32 face pixels
     wire [3:0] hyd_fs  = hin_c ? 4'd12 : hin_l ? (4'd10 + {3'b0, hangry}) : (4'd8 + {3'b0, hangry});
     wire [4:0] hyd_row = hsy_m[12:8];
     wire [4:0] hyd_col = hsx_m[12:8];
-    wire       hyd_in  = hin_c || hin_l || hin_r;
-    // the necks: 11 px wide bands. Middle: straight up (x 27..37, y -22..24); left: the
-    // diagonal x - y = -20 and right: x + y = 84 (45 degrees), y -4..30. Colours are palette 13
-    // of face_palette: 1 outline, 2 dark scales, 3 light scales, 4 an orange ring every 8 px.
-    wire [9:0] nrx = wx - boss_x, nry = wy - boss_y;
-    wire [9:0] ncx = nrx - 10'd27,             ncy = nry + 10'd22;
-    wire [9:0] nlx = nrx - nry + 10'd25,       nrr = nrx + nry - 10'd79,  nsy = nry + 10'd4;
-    wire nin_c = (ncx < 10'd11) && (ncy < 10'd47);
-    wire nin_l = (nlx < 10'd11) && (nsy < 10'd35);
-    wire nin_r = (nrr < 10'd11) && (nsy < 10'd35);
-    wire [3:0] nd = nin_c ? ncx[3:0] : nin_l ? nlx[3:0] : nrr[3:0];   // 0..10 across the neck
-    wire [3:0] neck_px = (nd == 4'd0 || nd == 4'd10) ? 4'd1 :
-                         (nry[2:0] == 3'd0) ? 4'd4 :
-                         (nd == 4'd1 || nd == 4'd9) ? 4'd2 : 4'd3;
-    wire       neck_in = nin_c || nin_l || nin_r;
+    wire       hyd_in  = (hin_c || hin_l || hin_r) && hfx < 11'd48 && hfy < 11'd48;
+    wire [3:0] hfr_c = dframe(hdx_c, hdy_c), hfr_l = dframe(hdx_l, hdy_l), hfr_r = dframe(hdx_r, hdy_r);
+    wire [3:0] hframe = (hfr_c != 0) ? hfr_c : (hfr_l != 0) ? hfr_l : hfr_r;
+    // the dragon's body at 3x: sprite pixel = offset / 3 (x * 171 >> 9 is exact for x < 96)
+    wire [9:0]  hbx = wx - boss_x + 10'd16, hby = wy - boss_y + 10'd32;
+    wire [16:0] hbx_m = hbx[6:0] * 10'd171, hby_m = hby[6:0] * 10'd171;
+    wire [4:0]  hbsx = hbx_m[13:9], hbsy = hby_m[13:9];
+    wire        hbody = (hbx < 10'd96) && (hby < 10'd96);
     wire       hydra_k = (boss_kind == 2'd0);
     wire [3:0] bfpx;
     face_rom u_face_b (.face(hydra_k ? hyd_fs : bfs), .row(hydra_k ? hyd_row : bf_row),
@@ -478,20 +524,24 @@ module vga_renderer (
                     // the photo faces (TA / golem / the hydra's three heads) on top of the body
                     h = 1; hface = 1; hfs = hydra_k ? hyd_fs : bfs; hfpx = bfpx; hfl = boss_flash;
                     hkey = {1'b0, boss_y} + 11'd32;
-                end else if (boss_alive && hydra_k && neck_in) begin
-                    // the Hydra's long necks (colours: face palette 13)
-                    h = 1; hface = 1; hfs = 4'd13; hfpx = neck_px; hfl = boss_flash;
+                end else if (boss_alive && hydra_k && hframe != 4'd0) begin
+                    // the Hydra's manes, spikes and horns (colours: face palette 13)
+                    h = 1; hface = 1; hfs = 4'd13; hfpx = hframe; hfl = boss_flash;
+                    hkey = {1'b0, boss_y} + 11'd32;
+                end else if (boss_alive && hydra_k && hbody) begin
+                    // the dragon at 3x: four 16x16 parts per frame, ids 33-36 (A) / 37-40 (B)
+                    h = 1; hid = 7'd33 + {4'b0, frame_cnt[4], hbsy[4], hbsx[4]};
+                    hrow = hbsy[3:0]; hcol = hbsx[3:0]; hmain = 4'd6; hfl = boss_flash;
                     hkey = {1'b0, boss_y} + 11'd32;
                 end else if (boss_alive && boss_kind == 2'd2 && dxc < 64 && dyt < 96) begin
                     // 32x48 at 2x: six 16x16 parts per frame (rows of L R), ids 80-85 (A) / 86-91 (B)
                     h = 1; hid = 7'd80 + (frame_cnt[4] ? 7'd6 : 7'd0) + {4'b0, dyt[6:5], 1'b0} + {6'b0, dxc[5]};
                     hrow = dyt[4:1]; hcol = dxc[4:1]; hmain = 4'd8; hfl = boss_flash;   // burgundy scarf (coat in fixed greys)
                     hkey = {1'b0, boss_y} + 11'd32;
-                end else if (boss_alive && boss_kind != 2'd2 && dxc < 64 && dyc < 64) begin
-                    // 32x32 boss at 2x: four 16x16 parts per frame (TL TR BL BR, frame A then B)
-                    //   hydra 33-40, The Ping 72-79 (stone grey)
-                    h = 1; hid = ((boss_kind == 2'd1) ? 7'd72 : 7'd33) + {4'b0, frame_cnt[4], dyc[5], dxc[5]};
-                    hrow = dyc[4:1]; hcol = dxc[4:1]; hmain = (boss_kind == 2'd1) ? 3'd7 : 3'd6; hfl = boss_flash;
+                end else if (boss_alive && boss_kind == 2'd1 && dxc < 64 && dyc < 64) begin
+                    // The Ping, 32x32 at 2x: four 16x16 parts per frame (TL TR BL BR), ids 72-79 (stone grey)
+                    h = 1; hid = 7'd72 + {4'b0, frame_cnt[4], dyc[5], dxc[5]};
+                    hrow = dyc[4:1]; hcol = dxc[4:1]; hmain = 3'd7; hfl = boss_flash;
                     hkey = {1'b0, boss_y} + 11'd32;
                 end
             end
@@ -578,7 +628,7 @@ module vga_renderer (
                 dside_st  = door_state[2*i +: 2];
                 dside_dst = door_dest[2*i +: 2];
                 case (i)
-                    0: begin                     // N: top of the room, or on the club room's back door
+                    0: begin                     // N: top of the room, or on the Common Room's back door
                         idx_ = wx - ((room_pic == 3'd4) ? 10'd376 : 10'd312);
                         idy_ = wy - ((room_pic == 3'd4) ? 10'd96 : 10'd32);
                     end

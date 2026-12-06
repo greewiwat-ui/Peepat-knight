@@ -19,12 +19,13 @@ iverilog -g2005 -o sim/tb_lv.vvp sim/tb_levels.v src/game_core.v src/room_map.v 
 echo "== new monsters (NAND, D flip-flop, 7-segment, MUX, diode, battery, transistor) =="
 iverilog -g2005 -o sim/tb_m2.vvp sim/tb_monsters.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_m2.vvp
 
-echo "== Pizza Golem boss =="
+echo "== The Ping boss =="
 iverilog -g2005 -o sim/tb_golem.vvp sim/tb_golem.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_golem.vvp
 
-echo "== Prof. Gravity boss =="
+echo "== Pelt boss, co-op revive, the CPE Hydra =="
 iverilog -g2005 -o sim/tb_prof.vvp sim/tb_prof.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_prof.vvp
 iverilog -g2005 -o sim/tb_revive.vvp sim/tb_revive.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_revive.vvp
+iverilog -g2005 -o sim/tb_hydra.vvp sim/tb_hydra.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_hydra.vvp
 
 echo "== enemy AI =="
 iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_ai.vvp
@@ -38,6 +39,9 @@ verilator --binary --timing -DSIM -O3 -Wno-fatal -Wno-lint -Wno-style \
 ./obj_dir/Vtb_top +boss
 ./obj_dir/Vtb_top +zoo
 ./obj_dir/Vtb_top +monsters2
+for s in gap club doors field seminar lab revive arsenal golemshow profshow hydrashow; do
+    ./obj_dir/Vtb_top +$s
+done
 
 echo "== frames -> PNG =="
 for f in sim/out/*.txt; do python3 sim/vga_to_png.py "$f"; done

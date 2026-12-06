@@ -150,8 +150,8 @@ module tb_top;
             #400 rst_n = 1;
             wait_frames(2);
             if (rec_part >= 3) begin
-                // README clips: 3 = title + outdoor field, 4 = seminar room, 5 = The Ping,
-                // 6 = Pelt (the boss is dropped into the arena; its HP is cut below
+                // README clips: 3 = title + outdoor field, 4 = room 1114, 5 = The Ping,
+                // 6 = Pelt, 7 = the CPE Hydra (the boss is dropped into the arena; its HP is cut below
                 // half part-way through so the angry face shows)
                 if (rec_part == 3) begin rec_on = 1; wait_frames(70); end
                 btnc = 1; wait_frames(3); btnc = 0; wait_frames((rec_part == 3) ? 3 : 20);
@@ -169,8 +169,9 @@ module tb_top;
                     dut.u_game.pform[0] = 3'd1; dut.u_game.pform[1] = 3'd1;
                     dut.u_game.exp_p0 = 8'd56; dut.u_game.exp_p1 = 8'd57;
                     dut.u_game.pw1[0] = 3'd4; dut.u_game.pl1[0] = 2'd2; dut.u_game.pslot[0] = 1'b1;
-                    dut.u_game.balive = 1; dut.u_game.boss_k = (rec_part == 5) ? 2'd1 : 2'd2;
-                    dut.u_game.bx_b = 288; dut.u_game.by_b = (rec_part == 5) ? 10'd130 : 10'd140;
+                    dut.u_game.balive = 1; dut.u_game.boss_k = (rec_part == 5) ? 2'd1 : (rec_part == 6) ? 2'd2 : 2'd0;
+                    dut.u_game.floor_n = (rec_part == 5) ? 4'd1 : (rec_part == 6) ? 4'd2 : 4'd3;   // the HUD shows the boss's floor
+                    dut.u_game.bx_b = 288; dut.u_game.by_b = (rec_part == 5) ? 10'd130 : (rec_part == 6) ? 10'd140 : 10'd160;
                     dut.u_game.bhp = 200; dut.u_game.bmax = 200;
                     dut.u_game.bintro = 0; dut.u_game.bpat = 0; dut.u_game.btim = 10; dut.u_game.bcnt = 0;
                     dut.u_game.room_type = 2'd3;  dut.u_game.room_clear = 0;   // a boss room: doors sealed
@@ -261,7 +262,7 @@ module tb_top;
             btnc = 1; wait_frames(2); btnc = 0; wait_frames(40);
             @(negedge clk);
             dut.u_game.room_idx = 3'd3; dut.u_game.door_dest = 8'hFF;
-            dut.u_game.room_pic_r = 4'd3;                                     // the meeting room
+            dut.u_game.room_pic_r = 4'd3;                                     // room 1119
             dut.u_game.px[0] = 10'd320; dut.u_game.py[0] = 10'd384;          // a free spot in it
             for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
             dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
@@ -416,7 +417,7 @@ module tb_top;
             check(dut.u_game.room_clear, "all seven new monster types beaten");
             $display("      cleared after %0d frames, score %h", t, score);
         end else if ($test$plusargs("gap")) begin
-            // screenshot: the hero walking between the chair rows of the meeting room
+            // screenshot: the hero walking between the chair rows of room 1119 (Digital Classroom)
             #400 rst_n = 1;
             wait_frames(3);
             btnc = 1; wait_frames(2); btnc = 0; wait_frames(5);
@@ -444,14 +445,14 @@ module tb_top;
             dut.u_game.door_state = 8'd0; dut.u_game.room_idx = 3'd4; dut.u_game.floor_n = 4'd3;
             dut.u_game.px[0] = 10'd300; dut.u_game.py[0] = 10'd380;
             dut.u_game.balive = 1; dut.u_game.boss_k = 2'd0;
-            dut.u_game.bx_b = 288; dut.u_game.by_b = 10'd150;
+            dut.u_game.bx_b = 288; dut.u_game.by_b = 10'd160;
             dut.u_game.bhp = 200; dut.u_game.bmax = 200;
             dut.u_game.bintro = 0; dut.u_game.bpat = 0; dut.u_game.btim = 30; dut.u_game.bcnt = 0;
             t = 0;
             while (t < 120) begin
                 @(negedge clk); dut.u_game.php[0] = 3'd6; dut.u_game.bhp = (t < 60) ? 8'd200 : 8'd80;
                 wait_frames(1); t = t + 1;
-                if (t == 50 || t == 56 || t == 66 || t == 76 || t == 86 || t == 96) capture(frame + 1);
+                if (t == 40 || t == 56 || t == 90 || t == 100) capture(frame + 1);
             end
             check(dut.u_game.boss_k == 2'd0 && dut.u_game.balive, "the Hydra is up");
         end else if ($test$plusargs("arsenal")) begin
@@ -533,7 +534,7 @@ module tb_top;
             check(dut.u_game.py[0] >= 10'd320, "the desks block the way");
             wait_frames(2);
         end else if ($test$plusargs("seminar")) begin
-            // screenshot: a fight in the seminar room (picture 7)
+            // screenshot: a fight in room 1114 (picture 7)
             #400 rst_n = 1;
             wait_frames(3);
             btnc = 1; wait_frames(2); btnc = 0; wait_frames(2);
@@ -548,7 +549,7 @@ module tb_top;
                 bot_step; wait_frames(1); t = t + 1;
                 if (t == 130) capture(frame + 1);
             end
-            check(st == 1, "fighting in the seminar room");
+            check(st == 1, "fighting in room 1114");
             // the middle table stops a knight walking up into it
             @(negedge clk); dut.u_game.px[0] = 10'd306; dut.u_game.py[0] = 10'd300;
             btnr = 0; btnl = 0; btnd = 0; btnu = 1;
@@ -579,7 +580,7 @@ module tb_top;
             check(dut.u_game.py[0] >= 10'd170, "the stage blocks the way north");
             wait_frames(2);
         end else if ($test$plusargs("club")) begin
-            // screenshot: a fight in the club room
+            // screenshot: a fight in the Common Room
             #400 rst_n = 1;
             wait_frames(3);
             btnc = 1; wait_frames(2); btnc = 0; wait_frames(2);
@@ -594,7 +595,7 @@ module tb_top;
                 bot_step; wait_frames(1); t = t + 1;
                 if (t == 130) capture(frame + 1);
             end
-            check(st == 1, "fighting in the club room");
+            check(st == 1, "fighting in the Common Room");
             // and standing on the floor behind the big table
             @(negedge clk); dut.u_game.px[0] = 10'd330; dut.u_game.py[0] = 10'd176;
             btnr = 0; btnl = 0; btnu = 0; btnd = 0;

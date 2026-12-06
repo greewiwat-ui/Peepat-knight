@@ -453,7 +453,7 @@ module game_core (
     endfunction
 
     // Every room is one of the department's rooms, drawn as a picture
-    // (1 classroom, 2 lecture hall, 3 meeting room, 4 club room). Each new room - the boss
+    // (1 department hall, 2 lecture hall, 3 room 1119, 4 Common Room). Each new room - the boss
     // room too - is picked at random, never the same as the room just left.
     // A floor is 3 rooms and then the boss.
     reg  [3:0] room_pic_r, pic_n;
@@ -543,6 +543,16 @@ module game_core (
     wire signed [10:0] tdy = $signed({1'b0, py[tgt]}) - $signed({1'b0, ey[idx[2:0]]});
     wire signed [10:0] bdx = $signed({1'b0, tpx}) - $signed({1'b0, bx_b + 10'd32});
     wire signed [10:0] bdy = $signed({1'b0, tpy}) - $signed({1'b0, by_b + 10'd32});
+    // The Hydra's three heads (centres from bx_b, by_b): left (-20, -31), middle (33, -58),
+    // right (86, -31). It fires from one head at a time, taking turns (hhead).
+    reg  [1:0] hhead;
+    wire signed [10:0] hh_ox = (hhead == 2'd0) ? -11'sd20 : (hhead == 2'd1) ? 11'sd33 : 11'sd86;
+    wire signed [10:0] hh_oy = (hhead == 2'd1) ? -11'sd58 : -11'sd31;
+    wire signed [10:0] hh_x  = $signed({1'b0, bx_b}) + hh_ox, hh_y = $signed({1'b0, by_b}) + hh_oy;
+    wire signed [10:0] hbdx  = $signed({1'b0, tpx}) - hh_x, hbdy = $signed({1'b0, tpy}) - hh_y;
+    // shot origin: the head centre less half a bullet, kept inside the room
+    wire [9:0] hh_sx = (hh_x < 11'sd21) ? 10'd16 : (hh_x > 11'sd613) ? 10'd608 : hh_x[9:0] - 10'd5;
+    wire [9:0] hh_sy = (hh_y < 11'sd45) ? 10'd40 : hh_y[9:0] - 10'd5;
 
     // free slots (priority encoders)
     reg [4:0] free_b, free_k; reg [3:0] free_f; reg [2:0] free_i;
@@ -576,8 +586,8 @@ module game_core (
     // the Hydra's three big heads stick out of its 64x64 body: its hit box is wider and taller
     wire hit_boss = balive && bintro == 0 &&
                     ((boss_k == 2'd0) ?
-                       (absdiff(nb_cx, {1'b0, bx_b} + 11'd32) < 11'd76 &&    // heads x -44..108
-                        absdiff(nb_cy, {1'b0, by_b}) < 11'd64) :              //       y -64..63
+                       (absdiff(nb_cx, {1'b0, bx_b} + 11'd33) < 11'd80 &&    // heads x -47..113
+                        absdiff(nb_cy + 11'd13, {1'b0, by_b}) < 11'd77) :     //       y -90..63
                        (absdiff(nb_cx, {1'b0, bx_b} + 11'd32) < 11'd28 &&
                         absdiff(nb_cy, {1'b0, by_b} + 11'd32) < 11'd28));
 
@@ -594,10 +604,19 @@ module game_core (
                                absdiff({1'b0, ey[idx[2:0]]}, {1'b0, py[0]}) < 11'd22;
     wire touch1 = hurtable1 && absdiff({1'b0, ex[idx[2:0]]}, {1'b0, px[1]}) < 11'd22 &&
                                absdiff({1'b0, ey[idx[2:0]]}, {1'b0, py[1]}) < 11'd22;
-    wire btouch0 = hurtable0 && absdiff({1'b0, bx_b} + 11'd32, {1'b0, px[0]} + 11'd16) < 11'd36 &&
-                                absdiff({1'b0, by_b} + 11'd32, {1'b0, py[0]} + 11'd16) < 11'd36;
-    wire btouch1 = hurtable1 && absdiff({1'b0, bx_b} + 11'd32, {1'b0, px[1]} + 11'd16) < 11'd36 &&
-                                absdiff({1'b0, by_b} + 11'd32, {1'b0, py[1]} + 11'd16) < 11'd36;
+    // a knight touching the Hydra's heads gets hurt too (within 26 px of a head centre)
+    function hydra_head_touch(input [9:0] kx, input [9:0] ky);
+        hydra_head_touch = boss_k == 2'd0 && (
+            (absdiff({1'b0, kx} + 11'd36, {1'b0, bx_b}) < 11'd26 && absdiff({1'b0, ky} + 11'd47, {1'b0, by_b}) < 11'd26) ||
+            (absdiff({1'b0, kx} + 11'd16, {1'b0, bx_b} + 11'd33) < 11'd26 && absdiff({1'b0, ky} + 11'd74, {1'b0, by_b}) < 11'd26) ||
+            (absdiff({1'b0, kx} + 11'd16, {1'b0, bx_b} + 11'd86) < 11'd26 && absdiff({1'b0, ky} + 11'd47, {1'b0, by_b}) < 11'd26));
+    endfunction
+    wire btouch0 = hurtable0 && ((absdiff({1'b0, bx_b} + 11'd32, {1'b0, px[0]} + 11'd16) < 11'd36 &&
+                                  absdiff({1'b0, by_b} + 11'd32, {1'b0, py[0]} + 11'd16) < 11'd36) ||
+                                 hydra_head_touch(px[0], py[0]));
+    wire btouch1 = hurtable1 && ((absdiff({1'b0, bx_b} + 11'd32, {1'b0, px[1]} + 11'd16) < 11'd36 &&
+                                  absdiff({1'b0, by_b} + 11'd32, {1'b0, py[1]} + 11'd16) < 11'd36) ||
+                                 hydra_head_touch(px[1], py[1]));
 
     // current item touching a knight (small items 16x16, others 32x32)
     wire [2:0]  ci  = idx[2:0];
@@ -711,8 +730,16 @@ module game_core (
         end
     endtask
 
-    task hurt_boss(input [4:0] d, input who);
+    // The Hydra is big and easy to hit, so it takes only two thirds of the damage
+    // (d - d/3, d/3 = d * 171 >> 9): like having 1.5x the HP of the other bosses.
+    function [4:0] boss_dmg(input [4:0] d, input hydra);
+        reg [12:0] q;
+        begin q = d * 9'd171; boss_dmg = hydra ? d - q[12:9] : d; end
+    endfunction
+    task hurt_boss(input [4:0] d0, input who);
+        reg [4:0] d;
         begin
+            d = boss_dmg(d0, boss_k == 2'd0);
             bflash <= 3'd3;
             if (bhp <= {3'b0, d}) begin
                 bhp <= 0; balive <= 1'b0;
@@ -764,9 +791,9 @@ module game_core (
                     px[0] <= 10'd288; py[0] <= 10'd264; px[1] <= 10'd336; py[1] <= 10'd264;
                 end else if (pic_n == 3'd2) begin // lecture hall: centre aisle, behind the benches
                     px[0] <= 10'd288; py[0] <= 10'd376; px[1] <= 10'd328; py[1] <= 10'd376;
-                end else if (pic_n == 3'd3 || pic_n == 3'd5) begin // meeting room / arena: front strip
+                end else if (pic_n == 3'd3 || pic_n == 3'd5) begin // room 1119 / arena: front strip
                     px[0] <= 10'd288; py[0] <= 10'd384; px[1] <= 10'd328; py[1] <= 10'd384;
-                end else begin                  // club room: in front of the big table
+                end else begin                  // Common Room: in front of the big table
                     px[0] <= 10'd288; py[0] <= 10'd400; px[1] <= 10'd328; py[1] <= 10'd400;
                 end
                 // which doorways this room has ({W, S, E, N}); a random set of them opens
@@ -818,7 +845,7 @@ module game_core (
                 end
                 default: begin                       // boss
                     room_clear <= 1'b0; spawn_left <= 0; waves_left <= 0;
-                    balive <= 1'b1; bx_b <= 10'd288; by_b <= 10'd112;
+                    balive <= 1'b1; bx_b <= 10'd288; by_b <= (floor_n >= 4'd3) ? 10'd150 : 10'd112;   // the Hydra's heads need room above
                     boss_k <= (floor_n == 4'd1) ? 2'd1 : (floor_n == 4'd2) ? 2'd2 : 2'd0;   // 1 golem, 2 professor, then hydra
                     gw_t <= 0; gc_t[0] <= 0; gc_t[1] <= 0; gc_t[2] <= 0; gc_t[3] <= 0;
                     bmax   <= (floor_n >= 4'd4) ? 8'd255 : 8'd150 + {floor_n[1:0] - 2'd1, 5'b0} + {floor_n[1:0] - 2'd1, 3'b0};
@@ -886,7 +913,7 @@ module game_core (
             bx_b <= 0; by_b <= 0; bhp <= 0; bmax <= 8'd1; balive <= 0; bintro <= 0; boss_k <= 0;
             gw_t <= 0; gw_xr <= 0; gw_yr <= 0;
             for (i = 0; i < 4; i = i + 1) begin gc_t[i] <= 0; gc_xr[i] <= 0; gc_yr[i] <= 0; end
-            bpat <= 0; btim <= 0; bcnt <= 0; bang <= 0; bflash <= 0;
+            bpat <= 0; btim <= 0; bcnt <= 0; bang <= 0; bflash <= 0; hhead <= 0;
             for (i = 0; i < 2; i = i + 1) begin
                 px[i] <= 10'd24; py[i] <= 10'd240; php[i] <= MAX_HP; psh[i] <= MAX_SH; pen[i] <= MAX_EN;
                 palive[i] <= 0; pdir[i] <= 0; pleft[i] <= 0; pmove[i] <= 0; pinv[i] <= 0; pfcd[i] <= 0;
@@ -1438,7 +1465,8 @@ module game_core (
                                                  absdiff({1'b0, gc_yr[i]}, {1'b0, py[1]} + 11'd22) < 11'd22) hurt1 = 2'd2;
                             end
                         end
-                        sp = frame_cnt[0] ? 3'd1 : 3'd0;
+                        sp = (boss_k == 2'd0) ? ((frame_cnt[1:0] == 2'd0) ? 3'd1 : 3'd0)    // the Hydra: heavy and slow
+                                              : (frame_cnt[0] ? 3'd1 : 3'd0);
                         vx = (bdx > 11'sd40) ? $signed({2'b0, sp}) : (bdx < -11'sd40) ? -$signed({2'b0, sp}) : 5'sd0;
                         vy = (bdy > 11'sd80) ? $signed({2'b0, sp}) : (bdy < -11'sd20) ? -$signed({2'b0, sp}) : 5'sd0;
                         cx <= addv(bx_b, vx); cy <= by_b; csz <= 2'd2;
@@ -1451,7 +1479,7 @@ module game_core (
                         sub <= 3'd2;
                     end
                     3'd2: begin
-                        if (!blocked) by_b <= cy;
+                        if (!blocked && !(boss_k == 2'd0 && cy < 10'd140)) by_b <= cy;   // Hydra: heads stay below the HUD
                         if (btouch0) hurt0 = 2'd2;
                         if (btouch1) hurt1 = 2'd2;
                         sh_en <= 1'b1; sh_x <= bx_b + 10'd26; sh_y <= by_b + 10'd26; sh_pz <= 3'd0;
@@ -1515,7 +1543,9 @@ module game_core (
                             endcase
                             sub <= 3'd3;
                         end else begin
-                            // ---- The CPE Hydra ----
+                            // ---- The CPE Hydra: every volley comes out of the next head ----
+                            sh_x <= hh_sx; sh_y <= hh_sy;
+                            hhead <= (hhead == 2'd2) ? 2'd0 : hhead + 2'd1;
                             case (bpat)
                             2'd0: begin        // ring of 16 big orbs
                                 sh_n <= 5'd16; sh_dir <= bang; sh_step <= 4'd1; sh_spd <= 2'd0; sh_big <= 1'b1;
@@ -1530,7 +1560,7 @@ module game_core (
                                 if (bcnt == 6'd47) begin bpat <= 2'd2; bcnt <= 0; btim <= 8'd30; end else bcnt <= bcnt + 1'b1;
                             end
                             default: begin     // aimed fan of 5
-                                sh_n <= 5'd5; sh_dir <= aim16(bdx, bdy) - 4'd2; sh_step <= 4'd1; sh_spd <= 2'd1; sh_big <= 1'b0;
+                                sh_n <= 5'd5; sh_dir <= aim16(hbdx, hbdy) - 4'd2; sh_step <= 4'd1; sh_spd <= 2'd1; sh_big <= 1'b0;
                                 btim <= 8'd22;
                                 if (bcnt == 6'd4) begin bpat <= 2'd0; bcnt <= 0; btim <= 8'd40; end else bcnt <= bcnt + 1'b1;
                             end
@@ -1741,7 +1771,7 @@ module game_core (
                             go_v = 1'b0; go_side = 2'd0;
                             for (i = 0; i < 2; i = i + 1)
                                 if (palive[i] && (i == 0 || two_p) && !go_v) begin
-                                    // (the club room's back door is in the picture's back wall, higher up the room)
+                                    // (the Common Room's back door is in the picture's back wall, higher up the room)
                                     if (door_state[1:0] == 2'd2 && py[i] <= ((room_pic == 3'd4) ? 10'd124 : 10'd30)) begin go_v = 1'b1; go_side = 2'd0; end
                                     else if (door_state[3:2] == 2'd2 && px[i] >= 10'd610) begin go_v = 1'b1; go_side = 2'd1; end
                                     else if (door_state[5:4] == 2'd2 && py[i] >= 10'd450) begin go_v = 1'b1; go_side = 2'd2; end
@@ -1758,21 +1788,21 @@ module game_core (
                         // place waiting room objects (one per clock)
                         if (pend_shrine && has_i) begin
                             pend_shrine <= 1'b0;
-                            // club room: the big table is in the middle, use the free corner by the sofa
+                            // Common Room: the big table is in the middle, use the free corner by the sofa
                             ix[free_i] <= (room_pic == 3'd4) ? 10'd150 : 10'd304;
                             iy[free_i] <= (room_pic == 3'd4) ? 10'd396 : 10'd224; itype[free_i] <= IT_SHRINE;
                             idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
                         end else if (pend_chest && has_i) begin
                             pend_chest <= 1'b0;
-                            // club room: the free corner on the right
+                            // Common Room: the free corner on the right
                             ix[free_i] <= (room_pic == 3'd4) ? 10'd488 : 10'd304;
                             iy[free_i] <= (room_pic == 3'd4) ? 10'd300 : 10'd280;
                             itype[free_i] <= IT_CHEST; idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
                             push_burst((room_pic == 3'd4) ? 10'd504 : 10'd320, (room_pic == 3'd4) ? 10'd316 : 10'd296, 2'd3, 4'd1, 4'd6);
                         end else if (pend_portal && has_i) begin
                             pend_portal <= 1'b0;
-                            // in open floor of each room: classroom middle, lecture hall aisle, meeting room top strip,
-                            // club room in front of the table
+                            // in open floor of each room: department hall middle, lecture hall aisle, room 1119 top strip,
+                            // Common Room in front of the table
                             ix[free_i] <= 10'd304;
                             iy[free_i] <= (room_pic == 3'd1) ? 10'd240 : (room_pic == 3'd3) ? 10'd120 :
                                           (room_pic == 3'd4) ? 10'd400 : (room_pic == 3'd5) ? 10'd232 : 10'd150;

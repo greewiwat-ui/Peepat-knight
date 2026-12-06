@@ -612,75 +612,67 @@ for _a in FORMS_A:                     # ids 25..32: form A, form B, form A, for
 
 
 # ---------------------------------------------------------------------------
-# Boss: a three-headed hydra, 32x32 pixels (drawn at 2x = 64x64 on screen).
-# It is painted with a few shapes instead of ASCII art, then cut into four
-# 16x16 sprites per frame:  ids 33-36 = frame A (TL, TR, BL, BR), 37-40 = frame B.
-# Head boxes (x0, y0, 9 wide, 8 tall) are kept flat and simple so a face can be
-# pasted over each one later.
-# ---------------------------------------------------------------------------
+# Boss: the CPE Hydra, a three-necked dragon, 32x32 pixels drawn at 3x (96x96 on screen).
+# The heads are not in the sprite: the renderer puts a photo face on the end of each neck
+# with a scaly mane, spikes and horns around it. Cut into four 16x16 sprites per frame:
+# ids 33-36 = frame A (TL, TR, BL, BR), 37-40 = frame B. M/m = teal scales (main set 6), o/y belly,
+# k outline (added at the end), G wing membrane, W claws.
 def hydra(frame):
     g = [["."] * 32 for _ in range(32)]
-
     def put(x, y, c):
-        if 0 <= x < 32 and 0 <= y < 32:
-            g[y][x] = c
-
-    def ellipse(cx, cy, rx, ry, c="M"):
+        if 0 <= x < 32 and 0 <= y < 32: g[y][x] = c
+    def get(x, y): return g[y][x] if 0 <= x < 32 and 0 <= y < 32 else "."
+    def ellipse(cx, cy, rx, ry, c):
         for y in range(32):
             for x in range(32):
-                if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0:
-                    put(x, y, c)
-
-    def neck(pts, w=3):
-        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-            n = max(abs(x1 - x0), abs(y1 - y0)) * 2 + 1
-            for i in range(n + 1):
-                x = x0 + (x1 - x0) * i / n
-                y = y0 + (y1 - y0) * i / n
-                for dx in range(w):
-                    for dy in range(w):
-                        put(int(round(x)) + dx - w // 2, int(round(y)) + dy - w // 2, "M")
-
-    bob = 1 if frame else 0
-    heads = [(1, 7 + bob), (12, 2 - bob), (22, 7 + bob)]      # left, centre, right
-
-    # coiled body and tail
-    ellipse(16, 26, 11, 4.6)
-    ellipse(16, 21.5, 7.5, 3.6)
-    neck([(26, 27), (29, 25), (30, 22), (29, 20)], 2)
-    # necks
-    neck([(11, 21), (7, 18), (4, 15 + bob), (3, 13 + bob)])      # out to the side heads
-    neck([(16, 19), (16, 9 - bob)])
-    neck([(21, 21), (25, 18), (28, 15 + bob), (29, 13 + bob)])
-    # (no heads: the renderer puts a photo face on the end of each neck -- The Ping,
-    #  a new face in the middle, Pelt)
-
-    # shading: lower edge of every shape gets the darker main colour
-    for y in range(31):
+                if ((x + .5 - cx) / rx) ** 2 + ((y + .5 - cy) / ry) ** 2 <= 1: put(x, y, c)
+    def tube(pts, w0, w1, c="M"):
+        segs = list(zip(pts, pts[1:])); n = len(segs)
+        for k, ((x0, y0), (x1, y1)) in enumerate(segs):
+            steps = 24
+            for i in range(steps + 1):
+                t = (k + i / steps) / n
+                x = x0 + (x1 - x0) * i / steps; y = y0 + (y1 - y0) * i / steps
+                r = (w0 + (w1 - w0) * t) / 2
+                for yy in range(int(y - r) - 1, int(y + r) + 2):
+                    for xx in range(int(x - r) - 1, int(x + r) + 2):
+                        if (xx + .5 - x) ** 2 + (yy + .5 - y) ** 2 <= r * r: put(xx, yy, c)
+    f = 1 if frame else 0
+    # tail curling round to the right
+    tube([(20, 28), (27, 28), (30, 25), (30, 21), (28, 19)], 4, 1)
+    # body
+    ellipse(16, 24, 9.5, 7, "M")
+    # legs and claws
+    for lx in (9, 21):
+        ellipse(lx + .5, 28.5, 3, 3, "M")
+        for cx in (lx - 1, lx + 1, lx + 3) if lx < 16 else (lx - 2, lx, lx + 2):
+            put(cx, 31, "W")
+    # necks: thick at the shoulders, thinner at the head
+    tube([(12, 20), (8, 16), (4, 11 + f), (2, 7 + f)], 5.5, 3.6)
+    tube([(16, 19), (16, 12), (16, 4 - f), (16, 0)], 6, 3.8)
+    tube([(20, 20), (24, 16), (28, 11 + f), (30, 7 + f)], 5.5, 3.6)
+    # shading: the lower edge of every scale shape is darker
+    for y in range(31, -1, -1):
         for x in range(32):
-            if g[y][x] == "M" and g[y + 1][x] == ".":
+            if g[y][x] == "M" and get(x, y + 1) in ".G":
                 g[y][x] = "m"
-    for x in range(7, 26):                                    # shadow between the two coils
-        if g[24][x] == "M":
-            g[24][x] = "m"
-    # belly plates
-    for x in range(11, 22):
-        put(x, 27, "y" if x % 2 else "o")
-        put(x, 29, "y" if x % 2 else "o")
-    for x in range(13, 20):
-        put(x, 22, "y" if x % 2 else "o")
-    # neck rings
-    for x, y in ((15, 13), (16, 13), (17, 13), (15, 16), (16, 16), (17, 16)):
-        put(x, y, "o")
-
+    # belly plates down the front of the body and each neck
+    for y in range(20, 30):
+        w = int(5 - abs(y - 25) * 0.6)
+        for x in range(16 - w, 16 + w):
+            if g[y][x] in "Mm": g[y][x] = "y" if (y % 2) else "o"
+    for y in range(4 - f, 18, 2):
+        if g[y][16] in "Mm": put(16, y, "o")
+    # scale dots on the back
+    for (x, y) in ((11, 22), (21, 22), (13, 26), (19, 26), (10, 25), (22, 25)):
+        if g[y][x] == "M": g[y][x] = "m"
     # outline
-    out = [row[:] for row in g]
+    out = [r[:] for r in g]
     for y in range(32):
         for x in range(32):
             if g[y][x] == ".":
                 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                    if 0 <= x + dx < 32 and 0 <= y + dy < 32 and g[y + dy][x + dx] != ".":
-                        out[y][x] = "k"
+                    if get(x + dx, y + dy) != ".": out[y][x] = "k"
     return ["".join(r) for r in out]
 
 

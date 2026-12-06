@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make room for a walkway behind the big table of the club room picture.
+"""Make room for a walkway behind the big table of the Common Room picture.
 
     python3 tools/edit_room4.py
 

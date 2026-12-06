@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the boss arena: the meeting room (room 3) with its six tables and chairs taken out.
+"""Make the boss arena: room 1119 (room 3) with its six tables and chairs taken out.
 
 The floor is a regular grid of square tiles (~75 x 53 px in the 1536x1024 picture, no
 perspective), so the cleared rectangle is rebuilt row by row from one clean row of tiles
