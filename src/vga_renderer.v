@@ -387,8 +387,27 @@ module vga_renderer (
     wire [4:0] bf_row = bfy_m[12:8], bf_col = bfx_m[12:8];
     // TA faces 8 / 9 (Pelt), golem faces 10 / 11; the angry one below half HP
     wire [3:0] bfs = ((boss_kind == 2'd2) ? 4'd8 : 4'd10) + (({boss_hp, 1'b0} < {1'b0, boss_maxhp}) ? 4'd1 : 4'd0);
+    // The CPE Hydra's three heads are photo faces at 1x (32 x 32): The Ping on the left (10 / 11),
+    // a new face in the middle (12), Pelt on the right (8 / 9). The middle head is in front
+    // inside a circle; the heads bob with the body (frame B: middle up, sides down).
+    wire       hbob = frame_cnt[4];
+    wire [9:0] hcx = wx - boss_x - 10'd16, hcy = wy - boss_y + 10'd10 + (hbob ? 10'd2 : 10'd0);
+    wire [9:0] hlx = wx - boss_x + 10'd5,  hly = wy - boss_y - (hbob ? 10'd2 : 10'd0);
+    wire [9:0] hrx = wx - boss_x - 10'd37;
+    wire [3:0] hax = hcx[4] ? hcx[3:0] : 4'd15 - hcx[3:0], hay = hcy[4] ? hcy[3:0] : 4'd15 - hcy[3:0];
+    wire [8:0] hr2 = hax * hax + hay * hay;
+    wire hin_c = (hcx < 10'd32) && (hcy < 10'd32) && (hr2 < 9'd240);
+    wire hin_l = (hlx < 10'd32) && (hly < 10'd32);
+    wire hin_r = (hrx < 10'd32) && (hly < 10'd32);
+    wire hangry = ({boss_hp, 1'b0} < {1'b0, boss_maxhp});
+    wire [3:0] hyd_fs  = hin_c ? 4'd12 : hin_l ? (4'd10 + {3'b0, hangry}) : (4'd8 + {3'b0, hangry});
+    wire [4:0] hyd_row = hin_c ? hcy[4:0] : hly[4:0];
+    wire [4:0] hyd_col = hin_c ? hcx[4:0] : hin_l ? hlx[4:0] : hrx[4:0];
+    wire       hyd_in  = hin_c || hin_l || hin_r;
+    wire       hydra_k = (boss_kind == 2'd0);
     wire [3:0] bfpx;
-    face_rom u_face_b (.face(bfs), .row(bf_row), .col(bf_col), .px(bfpx));
+    face_rom u_face_b (.face(hydra_k ? hyd_fs : bfs), .row(hydra_k ? hyd_row : bf_row),
+                       .col(hydra_k ? hyd_col : bf_col), .px(bfpx));
     face_rom u_face1 (.face({1'b0, fsel1}), .row(fy1[4:0]), .col(fxm1), .px(fpx1));
     wire in_face0 = (fy0 < 10'd32) && (fx0 < 10'd32) && (fpx0 != 4'd0);
     wire in_face1 = (fy1 < 10'd32) && (fx1 < 10'd32) && (fpx1 != 4'd0);
@@ -437,9 +456,10 @@ module vga_renderer (
                 dxc = wx - boss_x;
                 dyc = wy - boss_y;
                 dyt = wy - boss_y + 10'd32;                          // Pelt is 32 px taller
-                if (boss_alive && (boss_kind == 2'd2 || boss_kind == 2'd1) && bfx < 48 && bfy < 48 && bfpx != 4'd0) begin
-                    // the photo face (TA / golem) on top of the body
-                    h = 1; hface = 1; hfs = bfs; hfpx = bfpx; hfl = boss_flash;
+                if (boss_alive && (((boss_kind == 2'd2 || boss_kind == 2'd1) && bfx < 48 && bfy < 48) || (hydra_k && hyd_in))
+                    && bfpx != 4'd0) begin
+                    // the photo faces (TA / golem / the hydra's three heads) on top of the body
+                    h = 1; hface = 1; hfs = hydra_k ? hyd_fs : bfs; hfpx = bfpx; hfl = boss_flash;
                     hkey = {1'b0, boss_y} + 11'd32;
                 end else if (boss_alive && boss_kind == 2'd2 && dxc < 64 && dyt < 96) begin
                     // 32x48 at 2x: six 16x16 parts per frame (rows of L R), ids 80-85 (A) / 86-91 (B)

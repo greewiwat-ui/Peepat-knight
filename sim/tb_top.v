@@ -431,6 +431,29 @@ module tb_top;
             capture(frame + 1);
             wait_frames(3);
             btnl = 0;
+        end else if ($test$plusargs("hydrashow")) begin
+            // screenshots: The CPE Hydra (floor 3+) with its three photo heads, at full HP and
+            // below half HP (The Ping's and Pelt's heads turn angry)
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(5);
+            @(negedge clk);
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
+            dut.u_game.room_pic_r = 4'd5; dut.u_game.room_type = 2'd3; dut.u_game.room_clear = 0;
+            dut.u_game.door_state = 8'd0; dut.u_game.room_idx = 3'd4; dut.u_game.floor_n = 4'd3;
+            dut.u_game.px[0] = 10'd300; dut.u_game.py[0] = 10'd380;
+            dut.u_game.balive = 1; dut.u_game.boss_k = 2'd0;
+            dut.u_game.bx_b = 288; dut.u_game.by_b = 10'd150;
+            dut.u_game.bhp = 200; dut.u_game.bmax = 200;
+            dut.u_game.bintro = 0; dut.u_game.bpat = 0; dut.u_game.btim = 30; dut.u_game.bcnt = 0;
+            t = 0;
+            while (t < 120) begin
+                @(negedge clk); dut.u_game.php[0] = 3'd6; dut.u_game.bhp = (t < 60) ? 8'd200 : 8'd80;
+                wait_frames(1); t = t + 1;
+                if (t == 50 || t == 56 || t == 66 || t == 76 || t == 86 || t == 96) capture(frame + 1);
+            end
+            check(dut.u_game.boss_k == 2'd0 && dut.u_game.balive, "the Hydra is up");
         end else if ($test$plusargs("arsenal")) begin
             // screenshot: the six CPE / KMUTT weapons on the floor, their bullets in the air,
             // and the knights holding two of them

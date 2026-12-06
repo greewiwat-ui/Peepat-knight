@@ -652,12 +652,8 @@ def hydra(frame):
     neck([(11, 21), (8, 18), (6, 15 + bob)])
     neck([(16, 19), (16, 10 - bob)])
     neck([(21, 21), (24, 18), (26, 15 + bob)])
-    # heads
-    for hx, hy in heads:
-        for y in range(8):
-            for x in range(9):
-                if (x, y) not in ((0, 0), (8, 0), (0, 7), (8, 7)):
-                    put(hx + x, hy + y, "M")
+    # (no heads: the renderer puts a photo face on the end of each neck -- The Ping,
+    #  a new face in the middle, Pelt)
 
     # shading: lower edge of every shape gets the darker main colour
     for y in range(31):
@@ -676,21 +672,6 @@ def hydra(frame):
     # neck rings
     for x, y in ((15, 13), (16, 13), (17, 13), (15, 16), (16, 16), (17, 16)):
         put(x, y, "o")
-
-    # faces
-    for hx, hy in heads:
-        put(hx + 4, hy, "o")                                  # crest
-        for ex in (2, 6):
-            put(hx + ex - 1, hy + 2, "W"); put(hx + ex, hy + 2, "W")
-            put(hx + ex - 1, hy + 3, "W"); put(hx + ex, hy + 3, "r" if frame else "k")
-        if frame:                                             # mouth open
-            for x in range(2, 7):
-                put(hx + x, hy + 5, "k"); put(hx + x, hy + 6, "r")
-            put(hx + 2, hy + 5, "W"); put(hx + 6, hy + 5, "W")
-        else:
-            for x in range(2, 7):
-                put(hx + x, hy + 5, "k")
-            put(hx + 3, hy + 6, "W"); put(hx + 5, hy + 6, "W")
 
     # outline
     out = [row[:] for row in g]

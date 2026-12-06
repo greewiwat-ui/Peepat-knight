@@ -44,6 +44,7 @@ FACES = [
     ("ta_face_angry.png",     1.15, 1.5, (1.0, 0.98, 0.96)),
     ("golem_face.png",        1.15, 1.5, (1.04, 0.98, 0.92)),
     ("golem_face_angry.png",  1.15, 1.5, (1.04, 0.98, 0.92)),
+    ("hydra_face.png",        1.1, 1.2, (1.0, 0.98, 0.98)),    # 12: the Hydra's middle head
 ]
 
 
