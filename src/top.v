@@ -84,6 +84,8 @@ module top #(
     wire [1:0]   p_alive, p_left, p_move, p_blink, p_muz;
     wire [5:0]   p_hp, p_sh, p_wpn, p_wpn2, p_form;
     wire [1:0]   p_tr;
+    wire [1:0]   p_down;
+    wire [13:0]  p_rev;
     wire [15:0]  p_en;
     wire [7:0]   p_dir;
     wire [3:0]   p_wlv;
@@ -125,7 +127,7 @@ module top #(
         .p_x_flat(p_x), .p_y_flat(p_y), .p_alive_flat(p_alive), .p_hp_flat(p_hp), .p_sh_flat(p_sh),
         .p_en_flat(p_en), .p_dir_flat(p_dir), .p_left_flat(p_left), .p_move_flat(p_move),
         .p_blink_flat(p_blink), .p_wpn_flat(p_wpn), .p_wlv_flat(p_wlv), .p_wpn2_flat(p_wpn2), .p_muz_flat(p_muz),
-        .p_form_flat(p_form), .exp_out(team_exp), .p_tr_flat(p_tr),
+        .p_form_flat(p_form), .exp_out(team_exp), .p_tr_flat(p_tr), .p_down_flat(p_down), .p_rev_flat(p_rev),
         .e_x_flat(e_x), .e_y_flat(e_y), .e_alive_flat(e_alive), .e_type_flat(e_type), .e_aux_flat(e_aux),
         .e_flash_flat(e_flash), .e_summon_flat(e_summon), .e_left_flat(e_left),
         .boss_x(boss_x), .boss_y(boss_y), .boss_alive(boss_alive), .boss_hp(boss_hp),
@@ -150,7 +152,7 @@ module top #(
         .p_x_flat(p_x), .p_y_flat(p_y), .p_alive_flat(p_alive), .p_hp_flat(p_hp), .p_sh_flat(p_sh),
         .p_en_flat(p_en), .p_dir_flat(p_dir), .p_left_flat(p_left), .p_move_flat(p_move),
         .p_blink_flat(p_blink), .p_wpn_flat(p_wpn), .p_wlv_flat(p_wlv), .p_wpn2_flat(p_wpn2), .p_muz_flat(p_muz),
-        .p_form_flat(p_form), .exp_in(team_exp), .p_tr_flat(p_tr),
+        .p_form_flat(p_form), .exp_in(team_exp), .p_tr_flat(p_tr), .p_down_flat(p_down), .p_rev_flat(p_rev),
         .e_x_flat(e_x), .e_y_flat(e_y), .e_alive_flat(e_alive), .e_type_flat(e_type), .e_aux_flat(e_aux),
         .e_flash_flat(e_flash), .e_summon_flat(e_summon), .e_left_flat(e_left),
         .boss_x(boss_x), .boss_y(boss_y), .boss_alive(boss_alive), .boss_hp(boss_hp),

@@ -431,6 +431,34 @@ module tb_top;
             capture(frame + 1);
             wait_frames(3);
             btnl = 0;
+        end else if ($test$plusargs("revive")) begin
+            // screenshots: P2 has fallen (grey), P1 stands next to him and the revive bar fills
+            sw[0] = 1;
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(3);
+            @(negedge clk);
+            dut.u_game.room_pic_r = 4'd7;
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
+            dut.u_game.px[0] = 10'd160; dut.u_game.py[0] = 10'd380;
+            dut.u_game.px[1] = 10'd300; dut.u_game.py[1] = 10'd370;
+            dut.u_game.php[1] = 0; dut.u_game.palive[1] = 0;
+            wait_frames(20);
+            capture(frame + 1);                                   // fallen, bar empty and blinking
+            check(dut.u_game.p_down_flat == 2'b10, "P2 lies there, fallen");
+            // P1 walks over to him
+            btnr = 1; t = 0;
+            while (dut.u_game.px[0] + 10'd24 < dut.u_game.px[1] && t < 200) begin wait_frames(1); t = t + 1; end
+            btnr = 0;
+            t = 0;
+            while (!dut.u_game.palive[1] && t < 200) begin
+                wait_frames(1); t = t + 1;
+                if (t == 60) capture(frame + 1);                  // bar half full
+            end
+            check(dut.u_game.palive[1] && dut.u_game.php[1] == 3, "P2 is revived with half HP");
+            wait_frames(10);
+            capture(frame + 1);
         end else if ($test$plusargs("lab")) begin
             // screenshot: a fight in the computer lab (picture 8)
             #400 rst_n = 1;

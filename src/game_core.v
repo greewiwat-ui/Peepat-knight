@@ -75,6 +75,8 @@ module game_core (
     output wire [5:0]  p_form_flat,    // 2 x 3 bits: outfit 0 student, 1 shop jacket, 2 graduation gown
     output wire [15:0] exp_out,        // {P2 EXP, P1 EXP} (0..255 each)
     output wire [1:0]  p_tr_flat,      // transforming right now
+    output wire [1:0]  p_down_flat,    // fallen (2-player): lying there, waiting for the partner
+    output wire [13:0] p_rev_flat,     // revive progress, 0..119 frames, 7 bits per player
     // ---- enemies ----
     output wire [79:0] e_x_flat, e_y_flat,
     output wire [7:0]  e_alive_flat,
@@ -146,6 +148,7 @@ module game_core (
     reg [3:0] pdir [0:1];       // aim direction (16)
     reg       pleft [0:1], pmove [0:1];
     reg [5:0] pinv [0:1];       // invincible frames after a hit
+    reg [6:0] prev [0:1];       // revive: frames the partner has stood next to a fallen player
     reg [5:0] pfcd [0:1];       // fire cooldown
     reg [4:0] pdash [0:1];      // >16 dashing, 1..16 cooldown
     reg [1:0] pmuz [0:1];       // muzzle flash frames
@@ -883,6 +886,7 @@ module game_core (
             for (i = 0; i < 2; i = i + 1) begin
                 px[i] <= 10'd24; py[i] <= 10'd240; php[i] <= MAX_HP; psh[i] <= MAX_SH; pen[i] <= MAX_EN;
                 palive[i] <= 0; pdir[i] <= 0; pleft[i] <= 0; pmove[i] <= 0; pinv[i] <= 0; pfcd[i] <= 0;
+                prev[i] <= 0;
                 pdash[i] <= 0; pmuz[i] <= 0; preg[i] <= 0; pw0[i] <= W_PISTOL; pw1[i] <= W_NONE;
                 pl0[i] <= 0; pl1[i] <= 0; pslot[i] <= 0; pswp[i] <= 0;
                 pform[i] <= 0; ptr[i] <= 0;
@@ -926,6 +930,7 @@ module game_core (
                         palive[i] <= (i == 0) ? 1'b1 : two_player_sw;
                         php[i] <= MAX_HP; psh[i] <= MAX_SH; pen[i] <= MAX_EN;
                         pinv[i] <= 0; pfcd[i] <= 6'd10; pdash[i] <= 0; preg[i] <= 0;
+                        prev[i] <= 0;
                         pw0[i] <= W_PISTOL; pl0[i] <= 0; pw1[i] <= W_NONE; pl1[i] <= 0; pslot[i] <= 0;
                         pform[i] <= 0; ptr[i] <= 0;
                     end
@@ -1680,6 +1685,19 @@ module game_core (
                 PH_ROOM: begin
                     if (sub == 0) begin
                         sub <= 3'd1;
+                        // co-op revive: stand next to a fallen partner for 2 seconds (120 frames)
+                        // and he gets up with half his HP
+                        for (i = 0; i < 2; i = i + 1)
+                            if (two_p && !palive[i] && palive[1-i] &&
+                                absdiff({1'b0, px[i]}, {1'b0, px[1-i]}) < 11'd40 &&
+                                absdiff({1'b0, py[i]}, {1'b0, py[1-i]}) < 11'd40) begin
+                                if (prev[i] == 7'd119) begin
+                                    palive[i] <= 1'b1; php[i] <= MAX_HP >> 1; pinv[i] <= 6'd60;
+                                    prev[i] <= 7'd0; ev_power <= 1'b1;
+                                end else
+                                    prev[i] <= prev[i] + 1'b1;
+                            end else
+                                prev[i] <= 7'd0;
                         if (!palive[0] && (!two_p || !palive[1])) begin
                             state <= ST_OVER; ev_over <= 1'b1; ph <= PH_IDLE;
                         end else if (next_floor_req) begin
@@ -1833,6 +1851,8 @@ module game_core (
             assign p_muz_flat[g]        = (pmuz[g] != 0);
             assign p_form_flat[3*g +: 3]= pform[g];
             assign p_tr_flat[g]         = (ptr[g] != 0);
+            assign p_down_flat[g]       = two_p && !palive[g] && state == ST_PLAY;
+            assign p_rev_flat[7*g +: 7] = prev[g];
         end
         for (g = 0; g < NE; g = g + 1) begin : g_e
             assign e_x_flat[10*g +: 10] = ex[g];

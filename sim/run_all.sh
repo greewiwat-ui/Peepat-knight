@@ -24,6 +24,7 @@ iverilog -g2005 -o sim/tb_golem.vvp sim/tb_golem.v src/game_core.v src/room_map.
 
 echo "== Prof. Gravity boss =="
 iverilog -g2005 -o sim/tb_prof.vvp sim/tb_prof.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_prof.vvp
+iverilog -g2005 -o sim/tb_revive.vvp sim/tb_revive.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_revive.vvp
 
 echo "== enemy AI =="
 iverilog -g2005 -o sim/tb_ai.vvp sim/tb_enemy_ai.v src/game_core.v src/room_map.v src/rooms_layout.v src/lfsr.v && vvp -n sim/tb_ai.vvp

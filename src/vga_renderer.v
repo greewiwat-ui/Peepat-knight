@@ -41,6 +41,8 @@ module vga_renderer (
 
     input  wire [19:0]  p_x_flat, p_y_flat,
     input  wire [1:0]   p_alive_flat,
+    input  wire [1:0]   p_down_flat,     // fallen, waiting to be revived (drawn grey)
+    input  wire [13:0]  p_rev_flat,      // revive progress 0..119 per player
     input  wire [5:0]   p_hp_flat, p_sh_flat,
     input  wire [15:0]  p_en_flat,
     input  wire [7:0]   p_dir_flat,
@@ -90,6 +92,14 @@ module vga_renderer (
     // =====================================================================
     // Small helper functions
     // =====================================================================
+    // a fallen hero: grey with a cold tint, (r + 2g + b) / 4
+    function [11:0] greyc(input [11:0] c);
+        reg [5:0] l;
+        begin
+            l = {2'b0, c[11:8]} + {1'b0, c[7:4], 1'b0} + {2'b0, c[3:0]};
+            greyc = {l[5:2], l[5:2], (l[5:2] == 4'hF) ? 4'hF : l[5:2] + 4'd1};
+        end
+    endfunction
     function [9:0] absd(input [9:0] a, input [9:0] b);
         absd = (a > b) ? a - b : b - a;
     endfunction
@@ -280,9 +290,9 @@ module vga_renderer (
     // candidate list: 0-1 knights, 2-9 enemies, 10 boss. Keep the two front-most hits.
     reg        c1_hit, c2_hit;
     reg [6:0]  c1_id, c2_id;  reg [3:0] c1_row, c1_col, c2_row, c2_col;
-    reg [3:0]  c1_main, c2_main; reg c1_flash, c2_flash;
+    reg [3:0]  c1_main, c2_main; reg c1_flash, c2_flash; reg c1_grey, c2_grey;
     reg [10:0] c1_key, c2_key;
-    reg        h; reg [6:0] hid; reg [3:0] hrow, hcol; reg [3:0] hmain; reg hfl; reg [10:0] hkey;
+    reg        h; reg [6:0] hid; reg [3:0] hrow, hcol; reg [3:0] hmain; reg hfl; reg hgr; reg [10:0] hkey;
     reg        hface; reg [3:0] hfs; reg [3:0] hfpx;
     reg        c1_face, c2_face; reg [3:0] c1_fs, c2_fs; reg [3:0] c1_fpx, c2_fpx;
     // each hero's head is a pixelated photo of that player (face_rom): 32x32, drawn from 16 px
@@ -317,18 +327,20 @@ module vga_renderer (
     reg [4:0]  dxm;
     always @* begin
         c1_hit = 0; c2_hit = 0; c1_id = 0; c2_id = 0; c1_row = 0; c1_col = 0; c2_row = 0; c2_col = 0;
-        c1_main = 0; c2_main = 0; c1_flash = 0; c2_flash = 0; c1_key = 0; c2_key = 0;
+        c1_main = 0; c2_main = 0; c1_flash = 0; c2_flash = 0; c1_key = 0; c2_key = 0; c1_grey = 0; c2_grey = 0;
         c1_face = 0; c2_face = 0; c1_fs = 0; c2_fs = 0; c1_fpx = 0; c2_fpx = 0;
         for (j = 0; j < 11; j = j + 1) begin
-            h = 0; hid = 0; hrow = 0; hcol = 0; hmain = 0; hfl = 0; hkey = 0; hface = 0; hfs = 0; hfpx = 0;
+            h = 0; hid = 0; hrow = 0; hcol = 0; hmain = 0; hfl = 0; hgr = 0; hkey = 0; hface = 0; hfs = 0; hfpx = 0;
             if (j < 2) begin
                 dxc = wx - p_x_flat[10*j +: 10];
                 dyc = wy - p_y_flat[10*j +: 10];
-                if (p_alive_flat[j] && !p_blink_flat[j] && (j == 0 ? in_face0 : in_face1)) begin
+                // a fallen partner (2 players) stays where he fell, drawn in grey
+                hgr = p_down_flat[j];
+                if (((p_alive_flat[j] && !p_blink_flat[j]) || p_down_flat[j]) && (j == 0 ? in_face0 : in_face1)) begin
                     // head: the face photo (the level-up face while levelling up)
                     h = 1; hface = 1; hfs = {1'b0, (j == 0) ? fsel0 : fsel1}; hfpx = (j == 0) ? fpx0 : fpx1;
                     hkey = {1'b0, p_y_flat[10*j +: 10]};
-                end else if (p_alive_flat[j] && !p_blink_flat[j] && dxc < 32 && dyc < 32 && dyc[4]) begin
+                end else if (((p_alive_flat[j] && !p_blink_flat[j]) || p_down_flat[j]) && dxc < 32 && dyc < 32 && dyc[4]) begin
                     // body: 32x32 chibi at 1x, lower two 16x16 parts,
                     // 45 + 4*outfit + 2*frame (+1 right half)
                     h = 1;
@@ -375,12 +387,12 @@ module vga_renderer (
             end
             if (h) begin
                 if (!c1_hit || hkey > c1_key) begin
-                    c2_hit = c1_hit; c2_id = c1_id; c2_row = c1_row; c2_col = c1_col; c2_main = c1_main; c2_flash = c1_flash; c2_key = c1_key;
+                    c2_hit = c1_hit; c2_id = c1_id; c2_row = c1_row; c2_col = c1_col; c2_main = c1_main; c2_flash = c1_flash; c2_grey = c1_grey; c2_key = c1_key;
                     c2_face = c1_face; c2_fs = c1_fs; c2_fpx = c1_fpx;
-                    c1_hit = 1; c1_id = hid; c1_row = hrow; c1_col = hcol; c1_main = hmain; c1_flash = hfl; c1_key = hkey;
+                    c1_hit = 1; c1_id = hid; c1_row = hrow; c1_col = hcol; c1_main = hmain; c1_flash = hfl; c1_grey = hgr; c1_key = hkey;
                     c1_face = hface; c1_fs = hfs; c1_fpx = hfpx;
                 end else if (!c2_hit || hkey > c2_key) begin
-                    c2_hit = 1; c2_id = hid; c2_row = hrow; c2_col = hcol; c2_main = hmain; c2_flash = hfl; c2_key = hkey;
+                    c2_hit = 1; c2_id = hid; c2_row = hrow; c2_col = hcol; c2_main = hmain; c2_flash = hfl; c2_grey = hgr; c2_key = hkey;
                     c2_face = hface; c2_fs = hfs; c2_fpx = hfpx;
                 end
             end
@@ -574,6 +586,17 @@ module vga_renderer (
             if (e_alive_flat[i] && e_summon_flat[i]) begin
                 if (fd >= 10'd13 && fd < 10'd16) begin fx_hit = 1; fx_c = 12'hC6F; end
                 else if (fd < 10'd13 && (fdx[2:0] == frame_cnt[2:0] || fdy[2:0] == frame_cnt[3:1])) begin fx_hit = 1; fx_c = 12'h93D; end
+            end
+        end
+        // revive bar over a fallen partner: fills while the other player stands next to him
+        for (i = 0; i < 2; i = i + 1) begin
+            fdx = wx - p_x_flat[10*i +: 10] - 10'd1;
+            fdy = wy - p_y_flat[10*i +: 10] + 10'd24;
+            if (p_down_flat[i] && fdx < 10'd30 && fdy < 10'd5) begin
+                fx_hit = 1;
+                if (fdy == 10'd0 || fdy == 10'd4 || fdx == 10'd0 || fdx == 10'd29) fx_c = 12'h111;
+                else if (fdx < {5'b0, p_rev_flat[7*i +: 7]} / 4) fx_c = 12'h4E5;
+                else fx_c = frame_cnt[4] ? 12'hE44 : 12'h633;        // empty: blinks red, asking for help
             end
         end
         // Prof. Gravity's well: a black core, a swirling purple ring, rings that close in
@@ -978,7 +1001,7 @@ module vga_renderer (
     reg        a_active; reg [9:0] a_x, a_y; reg [1:0] a_state;
     reg [11:0] a_tile; reg a_shadow;
     reg        a_pic;
-    reg        a_c1, a_c2; reg [6:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [3:0] a_c1m, a_c2m; reg a_c1f, a_c2f;
+    reg        a_c1, a_c2; reg [6:0] a_c1id, a_c2id; reg [3:0] a_c1r, a_c1c, a_c2r, a_c2c; reg [3:0] a_c1m, a_c2m; reg a_c1f, a_c2f; reg a_c1g, a_c2g;
     reg        a_c1face, a_c2face; reg [3:0] a_c1fs, a_c2fs; reg [3:0] a_c1fpx, a_c2fpx;
     reg        a_w; reg [6:0] a_wid; reg [3:0] a_wr, a_wc;
     reg        a_it; reg [6:0] a_itid; reg [3:0] a_itr, a_itc; reg a_itdim;
@@ -996,15 +1019,15 @@ module vga_renderer (
         a_tile <= tile_c; a_shadow <= shadow && (state != ST_TITLE);
         a_pic <= pic_px;
         if (state == ST_TITLE) begin
-            a_c1 <= t1_hit; a_c1id <= t1_id; a_c1r <= t1_row; a_c1c <= t1_col; a_c1m <= t1_main; a_c1f <= 0;
+            a_c1 <= t1_hit; a_c1id <= t1_id; a_c1r <= t1_row; a_c1c <= t1_col; a_c1m <= t1_main; a_c1f <= 0; a_c1g <= 0;
             a_c1face <= t1_face; a_c1fs <= t1_fs; a_c1fpx <= t1_fpx; a_c2face <= 1'b0;
-            a_c2 <= t2_hit; a_c2id <= t2_id; a_c2r <= t2_row; a_c2c <= t2_col; a_c2m <= t2_main; a_c2f <= 0;
+            a_c2 <= t2_hit; a_c2id <= t2_id; a_c2r <= t2_row; a_c2c <= t2_col; a_c2m <= t2_main; a_c2f <= 0; a_c2g <= 0;
             a_w <= 0; a_it <= 0; a_glow <= 0; a_pb <= 0; a_kb <= 0; a_fx <= 0;
         end else begin
-            a_c1 <= c1_hit && y >= 10'd32; a_c1id <= c1_id; a_c1r <= c1_row; a_c1c <= c1_col; a_c1m <= c1_main; a_c1f <= c1_flash;
+            a_c1 <= c1_hit && y >= 10'd32; a_c1id <= c1_id; a_c1r <= c1_row; a_c1c <= c1_col; a_c1m <= c1_main; a_c1f <= c1_flash; a_c1g <= c1_grey;
             a_c1face <= c1_face; a_c1fs <= c1_fs; a_c1fpx <= c1_fpx;
             a_c2face <= c2_face; a_c2fs <= c2_fs; a_c2fpx <= c2_fpx;
-            a_c2 <= c2_hit && y >= 10'd32; a_c2id <= c2_id; a_c2r <= c2_row; a_c2c <= c2_col; a_c2m <= c2_main; a_c2f <= c2_flash;
+            a_c2 <= c2_hit && y >= 10'd32; a_c2id <= c2_id; a_c2r <= c2_row; a_c2c <= c2_col; a_c2m <= c2_main; a_c2f <= c2_flash; a_c2g <= c2_grey;
             a_w <= w_hit && y >= 10'd32; a_wid <= w_id; a_wr <= w_row; a_wc <= w_col;
             a_it <= it_hit; a_itid <= it_id; a_itr <= it_row; a_itc <= it_col; a_itdim <= it_dim;
             a_glow <= glow && y >= 10'd32; a_glowc <= glow_c;
@@ -1061,8 +1084,8 @@ module vga_renderer (
             c = 12'hFC3;
         if (a_glow) c = a_glowc;
         if (a_it && it_px != 0) c = a_itdim ? halfc(it_rgb) : it_rgb;
-        if (a_c2 && c2_px != 0) c = a_c2f ? 12'hFFF : c2_rgb;
-        if (a_c1 && c1_px != 0) c = a_c1f ? 12'hFFF : c1_rgb;
+        if (a_c2 && c2_px != 0) c = a_c2f ? 12'hFFF : a_c2g ? greyc(c2_rgb) : c2_rgb;
+        if (a_c1 && c1_px != 0) c = a_c1f ? 12'hFFF : a_c1g ? greyc(c1_rgb) : c1_rgb;
         if (a_w && w_px != 0)   c = w_rgb;
         if (a_pb) c = a_pbc;
         if (a_kb) c = a_kbc;
