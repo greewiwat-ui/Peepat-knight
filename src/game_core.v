@@ -513,6 +513,9 @@ module game_core (
     wire [2:0] new_f   = level_of(cur_p ? exp_p1 : exp_p0);
     wire [7:0] cur_cost = (cur_f == 3'd2) ? {1'b0, w_cost(cur_w) >> 1} : w_cost(cur_w);
 
+    // difficulty: floor 1 is the gentle start; from floor 2 the waves get one monster
+    // bigger and the monsters fire about 20-25% more often (HP: +3 per floor after the first)
+    wire hard = (floor_n >= 4'd2);
     // where a knight stands (py) when lined up with the side doorways of the picture rooms
     wire [9:0] door_ey = (room_pic == 4'd1) ? 10'd272 : 10'd320;                          // E: centre y - 16
     wire [9:0] door_wy = (room_pic == 4'd1) ? 10'd380 : (room_pic == 4'd2) ? 10'd320 : 10'd400;   // W
@@ -839,9 +842,9 @@ module game_core (
             case (rtype)
                 RT_BATTLE: begin
                     room_clear  <= 1'b0;
-                    wave_n      = 4'd4 + floor_n + {2'b0, ridx[2:1]};
+                    wave_n      = 4'd3 + floor_n + {3'b0, hard} + {2'b0, ridx[2:1]};
                     spawn_left  <= (wave_n > 4'd8) ? 4'd8 : wave_n;
-                    waves_left  <= (floor_n >= 4'd3) ? 2'd2 : (floor_n >= 4'd2 || ridx >= 3'd2) ? 2'd1 : 2'd0;
+                    waves_left  <= (floor_n >= 4'd3) ? 2'd2 : (floor_n >= 4'd2 || ridx >= 3'd3) ? 2'd1 : 2'd0;
                     banner_kind <= 4'd1;
                 end
                 RT_TREASURE: begin
@@ -1026,8 +1029,8 @@ module game_core (
                                               (floor_n == 4'd1) ? 2'd1 : (floor_n == 4'd2) ? 2'd2 : 2'd3, m4);
                             ex[idx[2:0]] <= cx; ey[idx[2:0]] <= cy;
                             etype[idx[2:0]] <= ntype;
-                            // HP: the monster's base + 1, and +3 for every floor after the first (max 31)
-                            spawn_hp = {1'b0, hp_of(ntype)} + 6'd1 + ({3'b0, floor_n[2:0]} - 6'd1) * 6'd3;
+                            // HP: the monster's base, +3 for every floor after the first (max 31)
+                            spawn_hp = {1'b0, hp_of(ntype)} + ({3'b0, floor_n[2:0]} - 6'd1) * 6'd3;
                             ehp[idx[2:0]] <= (spawn_hp > 6'd31) ? 5'd31 : spawn_hp[4:0];
                             espawn[idx[2:0]] <= 5'd30;
                             ecd[idx[2:0]] <= 7'd60 + {2'b0, rnd[4:0]};
@@ -1377,7 +1380,7 @@ module game_core (
                                 sh_n    <= (floor_n >= 4'd2) ? 5'd3 : 5'd1;
                                 sh_dir  <= aim16(tdx, tdy) - ((floor_n >= 4'd2) ? 4'd1 : 4'd0);
                                 sh_step <= 4'd1; sh_spd <= 2'd1;
-                                ecd[idx[2:0]] <= 7'd60 - {2'b0, floor_n[2:0], 2'b0} + {2'b0, rnd[4:0]};
+                                ecd[idx[2:0]] <= (hard ? 7'd60 : 7'd80) - {2'b0, floor_n[2:0], 2'b0} + {2'b0, rnd[4:0]};
                                 sub <= 3'd3;
                             end else begin
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
@@ -1388,7 +1391,7 @@ module game_core (
                                 sh_n    <= 5'd3;
                                 sh_dir  <= aim16(tdx, tdy) - 4'd1;
                                 sh_step <= 4'd1; sh_spd <= 2'd1;
-                                ecd[idx[2:0]] <= 7'd80 + {2'b0, rnd[4:0]};
+                                ecd[idx[2:0]] <= (hard ? 7'd80 : 7'd100) + {2'b0, rnd[4:0]};
                                 sub <= 3'd3;
                             end else begin
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
@@ -1399,7 +1402,7 @@ module game_core (
                                 sh_n    <= 5'd2;
                                 sh_dir  <= aim16(tdx, tdy) - 4'd1;
                                 sh_step <= 4'd2; sh_spd <= 2'd1;
-                                ecd[idx[2:0]] <= 7'd56 + {2'b0, rnd[4:0]};
+                                ecd[idx[2:0]] <= (hard ? 7'd56 : 7'd70) + {2'b0, rnd[4:0]};
                                 sub <= 3'd3;
                             end else begin
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
@@ -1421,7 +1424,7 @@ module game_core (
                                 sh_n    <= 5'd5;
                                 sh_dir  <= aim16(tdx, tdy) - 4'd2;
                                 sh_step <= 4'd1; sh_spd <= 2'd1;
-                                ecd[idx[2:0]] <= 7'd72 + {2'b0, rnd[4:0]};
+                                ecd[idx[2:0]] <= (hard ? 7'd72 : 7'd90) + {2'b0, rnd[4:0]};
                                 sub <= 3'd3;
                             end else begin
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
@@ -1788,7 +1791,7 @@ module game_core (
                             if (waves_left != 0) begin
                                 // next wave
                                 waves_left  <= waves_left - 1'b1;
-                                wave_n      = 4'd4 + floor_n + {2'b0, room_idx[2:1]};
+                                wave_n      = 4'd3 + floor_n + {3'b0, hard} + {2'b0, room_idx[2:1]};
                                 spawn_left  <= (wave_n > 4'd8) ? 4'd8 : wave_n;
                                 spawn_tries <= 0;
                             end else begin
