@@ -15,6 +15,7 @@
 // Player 2 : arrow keys move, then either set works at the same time
 //              numpad      : 1 fire, 2 swap weapon, 3 dash
 //              no numpad   : / fire, . swap weapon, RIGHT SHIFT dash
+// ESC (either player) opens / closes the pause menu.
 // Command bit order: {swap, dash, fire, right, left, down, up}
 module ps2_keyboard #(
     parameter integer TIMEOUT_CYCLES = 50_000   // 2 ms without a clock edge: drop a half-received frame
@@ -25,6 +26,7 @@ module ps2_keyboard #(
     input  wire       ps2_data,
     output wire [6:0] p1_cmd,
     output wire [6:0] p2_cmd,
+    output reg        esc,          // ESC held
     output reg        seen          // a valid frame has been received (keyboard present)
 );
     // ---------------- synchronise and filter the two lines ----------------
@@ -75,7 +77,7 @@ module ps2_keyboard #(
 
     always @(posedge clk) begin
         if (rst) begin
-            is_ext <= 0; is_break <= 0; seen <= 0;
+            is_ext <= 0; is_break <= 0; seen <= 0; esc <= 0;
             {k_w, k_a, k_s, k_d, k_e, k_space, k_enter, k_lshift} <= 8'b0;
             {k_up, k_down, k_left, k_right} <= 4'b0;
             {k_kp1, k_kp2, k_kp3, k_slash, k_dot, k_rshift} <= 6'b0;
@@ -100,6 +102,7 @@ module ps2_keyboard #(
                         8'h7A: k_kp3    <= ~is_break;
                         8'h4A: k_slash  <= ~is_break;
                         8'h49: k_dot    <= ~is_break;
+                        8'h76: esc      <= ~is_break;
                         default: ;
                     endcase
                 end else begin

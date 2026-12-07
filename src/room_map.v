@@ -16,7 +16,7 @@
 // (see bg_rom.v). Solid areas come from rooms_layout, in 8 x 8 px cells, so the
 // two sub-tile bits sx, sy (bit 3 of the pixel position) are needed too.
 // Picture-room doorways (wall while locked, floor once open):
-//   S  every room: tiles (19,29),(20,29), drawn as door tiles
+//   S  every room: tiles (18,29)-(21,29) (x 288-351), drawn as door tiles
 //   N  Common Room (4): its back door, x 360-407, y 120-167
 //   E  department hall (1) y 264-311, lecture hall (2) y 312-359: x 600-639
 //   W  department hall (1) y 376-415, lecture hall (2) y 312-359, room 1119 (3) y 392-439: x 0-39
@@ -89,7 +89,7 @@ module room_map (
 
         // ---------------- layout priority ----------------
         if (pic != 3'd0) begin
-            if (ty == 29 && (tx == 19 || tx == 20) && door_state[5:4] != 2'd0)
+            if (ty == 29 && tx >= 18 && tx <= 21 && door_state[5:4] != 2'd0)   // 4 tiles wide (x 288-351)
                 kind = (door_state[5:4] == 2'd2) ? 3'd4 : 3'd3;
             else if (pic == 3'd4 && door_state[1:0] == 2'd2 &&
                      {tx, sx} >= 7'd45 && {tx, sx} <= 7'd50 && {ty, sy} >= 6'd15 && {ty, sy} <= 6'd20)

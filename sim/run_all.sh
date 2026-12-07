@@ -39,7 +39,7 @@ verilator --binary --timing -DSIM -O3 -Wno-fatal -Wno-lint -Wno-style \
 ./obj_dir/Vtb_top +boss
 ./obj_dir/Vtb_top +zoo
 ./obj_dir/Vtb_top +monsters2
-for s in gap club doors field seminar lab revive arsenal golemshow profshow hydrashow; do
+for s in gap club doors field seminar lab revive arsenal golemshow profshow hydrashow menu; do
     ./obj_dir/Vtb_top +$s
 done
 

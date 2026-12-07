@@ -11,7 +11,7 @@ module tb_picture_rooms;
     wire [15:0] rnd;
     lfsr l (.clk(clk), .rst(rst), .q(rnd));
     game_core g (.clk(clk), .rst(rst), .frame_tick(tick), .p1_cmd(cmd), .p2_cmd(7'd0),
-                 .start_btn(start), .two_player_sw(1'b0), .auto_aim(1'b0), .pause(1'b0), .rnd(rnd));
+                 .start_btn(start), .two_player_sw(1'b0), .auto_aim(1'b0), .pause(1'b0), .quit(1'b0), .rnd(rnd));
     task frame; begin @(negedge clk) tick = 1; @(negedge clk) tick = 0; repeat (3000) @(posedge clk); end endtask
     integer f, i, gy, fails = 0, x0, x1;
     integer gaps [0:2];

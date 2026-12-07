@@ -15,7 +15,7 @@ module tb_prof;
     wire [15:0] rnd;
     lfsr l (.clk(clk), .rst(rst), .q(rnd));
     game_core g (.clk(clk), .rst(rst), .frame_tick(tick), .p1_cmd(p1), .p2_cmd(7'd0),
-                 .start_btn(start), .two_player_sw(1'b0), .auto_aim(1'b1), .pause(1'b0), .rnd(rnd));
+                 .start_btn(start), .two_player_sw(1'b0), .auto_aim(1'b1), .pause(1'b0), .quit(1'b0), .rnd(rnd));
 
     task frame; begin @(negedge clk) tick = 1; @(negedge clk) tick = 0; repeat (6000) @(posedge clk); end endtask
     task frames(input integer n); integer q; begin for (q = 0; q < n; q = q + 1) frame; end endtask

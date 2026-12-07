@@ -2,7 +2,7 @@
 //
 // Each player earns his own EXP for the kills his shots make (resistor/LED 1,
 // op-amp 2, capacitor 3, Nexys A7 5, boss 15) and changes outfit on his own:
-//   LV1 student uniform -> LV2 shop jacket at 12 EXP -> LV3 graduation gown at 60 EXP
+//   LV1 student uniform -> LV2 shop jacket at 25 EXP -> LV3 graduation gown at 100 EXP
 // A level-up shows the LEVEL UP banner, flashes the screen, refills HP and
 // energy and gives a short invincibility. LV2 adds damage; LV3 adds more,
 // fires twice as fast and pays half energy.
@@ -17,7 +17,7 @@ module tb_levels;
     wire [15:0] rnd;
     lfsr l (.clk(clk), .rst(rst), .q(rnd));
     game_core g (.clk(clk), .rst(rst), .frame_tick(tick), .p1_cmd(p1), .p2_cmd(p2),
-                 .start_btn(start), .two_player_sw(1'b1), .auto_aim(1'b1), .pause(1'b0), .rnd(rnd));
+                 .start_btn(start), .two_player_sw(1'b1), .auto_aim(1'b1), .pause(1'b0), .quit(1'b0), .rnd(rnd));
 
     task frame; begin @(negedge clk) tick = 1; @(negedge clk) tick = 0; repeat (6000) @(posedge clk); end endtask
     task frames(input integer n); integer q; begin for (q = 0; q < n; q = q + 1) frame; end endtask
@@ -63,10 +63,10 @@ module tb_levels;
         check(g.pform[0] == 0,              "still LV1 at 11 EXP");
         check(g.exp_p1 == 0,                "P1's kills give P2 nothing");
 
-        @(negedge clk); g.php[0] = 2;
-        kill(3'd3);                                             // LED: 12 EXP
-        check(g.exp_p0 == 12,                                   "LED gives 1 EXP");
-        check(g.pform[0] == 1,                                  "12 EXP: P1 reaches LV2 (shop jacket)");
+        @(negedge clk); g.php[0] = 2; g.exp_p0 = 8'd24;
+        kill(3'd3);                                             // LED: 25 EXP
+        check(g.exp_p0 == 25,                                   "LED gives 1 EXP");
+        check(g.pform[0] == 1,                                  "25 EXP: P1 reaches LV2 (shop jacket)");
         check(g.pform[1] == 0,                                  "P2 stays LV1 (levels are per player)");
         check(g.banner_kind == 8 && g.banner_arg == 1 && g.banner_t != 0,         "LEVEL UP banner: P1 LV2 SHOP SHIRT");
         check(g.php[0] == 6 && g.pen[0] == 200,                 "level-up refills HP and energy");
@@ -77,16 +77,16 @@ module tb_levels;
 
         // P2 earns his own EXP with his own shots
         kill_by(1'b1, 3'd2);
-        check(g.exp_p1 == 3 && g.exp_p0 == 12,                  "P2's kill goes to P2 only");
-        @(negedge clk); g.exp_p1 = 8'd11;
+        check(g.exp_p1 == 3 && g.exp_p0 == 25,                  "P2's kill goes to P2 only");
+        @(negedge clk); g.exp_p1 = 8'd24;
         kill_by(1'b1, 3'd0);
         check(g.pform[1] == 1 && g.pform[0] == 1,               "P2 reaches LV2 on his own");
         check(g.banner_kind == 8 && g.banner_arg == 5'b01001,   "LEVEL UP banner names P2");
         frames(70);
 
-        @(negedge clk); g.exp_p0 = 8'd59;
+        @(negedge clk); g.exp_p0 = 8'd99;
         kill(3'd0);
-        check(g.pform[0] == 2 && g.pform[1] == 1,               "60 EXP: P1 reaches LV3 (graduation gown), P2 still LV2");
+        check(g.pform[0] == 2 && g.pform[1] == 1,               "100 EXP: P1 reaches LV3 (graduation gown), P2 still LV2");
         check(g.banner_arg == 2,                                "LEVEL UP banner: LV3 GRADUATE");
         frames(70);
 

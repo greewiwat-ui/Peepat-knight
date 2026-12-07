@@ -35,7 +35,8 @@ module game_core (
     input  wire        start_btn,
     input  wire        two_player_sw, // SW0, latched when a game starts
     input  wire        auto_aim,      // SW1
-    input  wire        pause,         // SW15
+    input  wire        pause,         // SW15 or the pause menu
+    input  wire        quit,          // pause menu: back to the title screen
     input  wire [15:0] rnd,
 
     // ---- general state ----
@@ -337,7 +338,7 @@ module game_core (
             W_PISTOL:  w_cd = 6'd12 - {3'b0, lv, 1'b0};
             W_SHOTGUN: w_cd = 6'd26 - {3'b0, lv, 1'b0};
             W_SMG:     w_cd = 6'd6  - {4'b0, lv};
-            W_LASER:   w_cd = 6'd26 - {2'b0, lv, 2'b0};
+            W_LASER:   w_cd = 6'd36 - {2'b0, lv, 2'b0};   // pierces: slower, dearer
             W_FIRE:    w_cd = 6'd30 - {2'b0, lv, 2'b0};
             default:   w_cd = 6'd44 - {2'b0, lv, 2'b0};
         endcase
@@ -345,7 +346,7 @@ module game_core (
     function [7:0] w_cost(input [2:0] w);                     // energy per shot
         case (w)
             W_PISTOL: w_cost = 8'd0;  W_SHOTGUN: w_cost = 8'd2; W_SMG: w_cost = 8'd1;
-            W_LASER:  w_cost = 8'd3;  W_FIRE:    w_cost = 8'd6; default: w_cost = 8'd10;
+            W_LASER:  w_cost = 8'd5;  W_FIRE:    w_cost = 8'd6; default: w_cost = 8'd10;
         endcase
     endfunction
     function [3:0] w_dmg(input [2:0] w, input [1:0] lv);
@@ -360,8 +361,8 @@ module game_core (
     endfunction
     // ---- levels: the team earns EXP for every kill and both heroes level up ----
     //   resistor / LED 1, op-amp 2, capacitor 3, Nexys A7 5, boss 15 EXP
-    //   LV1 student uniform -> LV2 shop jacket at 12 EXP -> LV3 graduation gown at 60 EXP
-    localparam [7:0] EXP_LV2 = 8'd12, EXP_LV3 = 8'd60;
+    //   LV1 student uniform -> LV2 shop jacket at 25 EXP -> LV3 graduation gown at 100 EXP
+    localparam [7:0] EXP_LV2 = 8'd25, EXP_LV3 = 8'd100;
     // EXP for a kill: resistor/LED 1, op-amp 2, capacitor 3, Nexys A7 5
     function [5:0] xp_of(input [3:0] t);
         case (t)
@@ -512,6 +513,9 @@ module game_core (
     wire [2:0] new_f   = level_of(cur_p ? exp_p1 : exp_p0);
     wire [7:0] cur_cost = (cur_f == 3'd2) ? {1'b0, w_cost(cur_w) >> 1} : w_cost(cur_w);
 
+    // where a knight stands (py) when lined up with the side doorways of the picture rooms
+    wire [9:0] door_ey = (room_pic == 4'd1) ? 10'd272 : 10'd320;                          // E: centre y - 16
+    wire [9:0] door_wy = (room_pic == 4'd1) ? 10'd380 : (room_pic == 4'd2) ? 10'd320 : 10'd400;   // W
     // nearest target (live enemy or boss) to the current knight, for auto-aim
     reg [10:0] best_d, d_tmp;
     reg [9:0]  tgt_x, tgt_y;      // target centre
@@ -529,8 +533,12 @@ module game_core (
             tgt_x = bx_b + 10'd32; tgt_y = by_b + 10'd32; any_target = 1'b1;
         end
     end
-    wire [3:0] aim_dir = aim16($signed({1'b0, tgt_x}) - $signed({1'b0, px[cur_p] + 10'd16}),
-                               $signed({1'b0, tgt_y}) - $signed({1'b0, py[cur_p] + 10'd16}));
+    // the search result is registered (it is used two clocks later, in sub-step 2), so the
+    // long compare chain and the angle maths each get a clock of their own
+    reg [9:0] tgt_xr, tgt_yr; reg any_target_r;
+    always @(posedge clk) begin tgt_xr <= tgt_x; tgt_yr <= tgt_y; any_target_r <= any_target; end
+    wire [3:0] aim_dir = aim16($signed({1'b0, tgt_xr}) - $signed({1'b0, px[cur_p] + 10'd16}),
+                               $signed({1'b0, tgt_yr}) - $signed({1'b0, py[cur_p] + 10'd16}));
 
     // can knight p be hurt right now?
     wire hurtable0 = palive[0] && (pinv[0] == 0) && (ptr[0] == 0) && (pdash[0] <= 5'd16);
@@ -663,6 +671,7 @@ module game_core (
     reg  [2:0] sp;
     reg  [5:0] sx, sy;
     reg  [3:0] ntype;
+    reg  [5:0] spawn_hp;
     reg  [4:0] kdmg;                    // damage being dealt
     reg  [2:0] nw; reg [1:0] nl;        // weapon item contents
     reg  [2:0] m3;
@@ -830,9 +839,9 @@ module game_core (
             case (rtype)
                 RT_BATTLE: begin
                     room_clear  <= 1'b0;
-                    wave_n      = 4'd3 + floor_n + {2'b0, ridx[2:1]};
+                    wave_n      = 4'd4 + floor_n + {2'b0, ridx[2:1]};
                     spawn_left  <= (wave_n > 4'd8) ? 4'd8 : wave_n;
-                    waves_left  <= (floor_n >= 4'd2 || ridx >= 3'd3) ? 2'd1 : 2'd0;
+                    waves_left  <= (floor_n >= 4'd3) ? 2'd2 : (floor_n >= 4'd2 || ridx >= 3'd2) ? 2'd1 : 2'd0;
                     banner_kind <= 4'd1;
                 end
                 RT_TREASURE: begin
@@ -969,7 +978,11 @@ module game_core (
                     enter_room(RT_BATTLE, 2'd1, 3'd1);
                     ev_start <= 1'b1;
                 end
-                ST_PLAY: if (!pause) begin
+                ST_PLAY: if (quit) begin
+                    // left from the pause menu: keep the high score, back to the title
+                    if (score > hiscore) hiscore <= score;
+                    state <= ST_TITLE; ph <= PH_IDLE;
+                end else if (!pause) begin
                     ph  <= (spawn_left != 0) ? PH_SPAWN : PH_PLAYER;
                     idx <= 0; sub <= 0;
                 end
@@ -1013,7 +1026,9 @@ module game_core (
                                               (floor_n == 4'd1) ? 2'd1 : (floor_n == 4'd2) ? 2'd2 : 2'd3, m4);
                             ex[idx[2:0]] <= cx; ey[idx[2:0]] <= cy;
                             etype[idx[2:0]] <= ntype;
-                            ehp[idx[2:0]] <= hp_of(ntype) + {floor_n[2:0] - 3'd1, 1'b0};
+                            // HP: the monster's base + 1, and +3 for every floor after the first (max 31)
+                            spawn_hp = {1'b0, hp_of(ntype)} + 6'd1 + ({3'b0, floor_n[2:0]} - 6'd1) * 6'd3;
+                            ehp[idx[2:0]] <= (spawn_hp > 6'd31) ? 5'd31 : spawn_hp[4:0];
                             espawn[idx[2:0]] <= 5'd30;
                             ecd[idx[2:0]] <= 7'd60 + {2'b0, rnd[4:0]};
                             eflash[idx[2:0]] <= 0; edet[idx[2:0]] <= 0; eblk[idx[2:0]] <= 0;
@@ -1075,6 +1090,26 @@ module game_core (
                                 if (cur_p) hurt1 = 2'd1; else hurt0 = 2'd1;
                             end
                         end
+                        // doorway assist: walking at an open doorway slides the knight
+                        // sideways (2 px a frame) until he lines up with it
+                        if (room_clear) begin
+                            // S (bottom, x 288-351): line up at px 304
+                            if (door_state[5:4] == 2'd2 && cur_cmd[1] && py[cur_p] >= 10'd392 &&
+                                px[cur_p] >= 10'd236 && px[cur_p] <= 10'd372)
+                                vx = vx + ((px[cur_p] < 10'd303) ? 5'sd2 : (px[cur_p] > 10'd305) ? -5'sd2 : 5'sd0);
+                            // N (the Common Room's back door, x 360-407): line up at px 368
+                            if (room_pic == 4'd4 && door_state[1:0] == 2'd2 && cur_cmd[0] && py[cur_p] <= 10'd232 &&
+                                px[cur_p] >= 10'd300 && px[cur_p] <= 10'd436)
+                                vx = vx + ((px[cur_p] < 10'd367) ? 5'sd2 : (px[cur_p] > 10'd369) ? -5'sd2 : 5'sd0);
+                            // E (department hall y 264-311, lecture hall y 312-359)
+                            if (door_state[3:2] == 2'd2 && cur_cmd[3] && px[cur_p] >= 10'd556 &&
+                                py[cur_p] + 10'd64 >= door_ey + 10'd16 && py[cur_p] <= door_ey + 10'd48)
+                                vy = vy + ((py[cur_p] < door_ey - 10'd1) ? 5'sd2 : (py[cur_p] > door_ey + 10'd1) ? -5'sd2 : 5'sd0);
+                            // W (department hall y 376-415, lecture hall y 312-359, room 1119 y 392-439)
+                            if (door_state[7:6] == 2'd2 && cur_cmd[2] && px[cur_p] <= 10'd56 &&
+                                py[cur_p] + 10'd64 >= door_wy + 10'd16 && py[cur_p] <= door_wy + 10'd48)
+                                vy = vy + ((py[cur_p] < door_wy - 10'd1) ? 5'sd2 : (py[cur_p] > door_wy + 10'd1) ? -5'sd2 : 5'sd0);
+                        end
                         pmove[cur_p] <= |cur_cmd[3:0];
                         cx <= addv(px[cur_p], vx); cy <= py[cur_p]; csz <= 0;
                         tvy <= vy;
@@ -1088,7 +1123,7 @@ module game_core (
                     3'd2: begin
                         if (!blocked) py[cur_p] <= cy;
                         // aim: auto-aim at the nearest target, otherwise where we walk
-                        if (auto_aim && any_target) begin
+                        if (auto_aim && any_target_r) begin
                             pdir[cur_p] <= aim_dir;
                             pleft[cur_p] <= (aim_dir > 4'd4 && aim_dir < 4'd12);
                         end else begin
@@ -1111,12 +1146,12 @@ module game_core (
                             case (cur_w)
                                 W_SHOTGUN: begin   // 3 / 5 / 5 pellets in a fan
                                     sh_n <= (cur_lv == 0) ? 5'd3 : 5'd5; sh_step <= 4'd1; sh_spd <= 2'd2; sh_life <= 6'd14 + {3'b0, cur_lv, 1'b0};
-                                    sh_dir <= ((auto_aim && any_target) ? aim_dir : dir_from_input(cur_cmd[3:0], pdir[cur_p]))
+                                    sh_dir <= ((auto_aim && any_target_r) ? aim_dir : dir_from_input(cur_cmd[3:0], pdir[cur_p]))
                                               - ((cur_lv == 0) ? 4'd1 : 4'd2);
                                 end
                                 W_SMG: begin       // fast, a little random spread
                                     sh_n <= 5'd1; sh_step <= 0; sh_spd <= 2'd3; sh_life <= 6'd50;
-                                    sh_dir <= ((auto_aim && any_target) ? aim_dir : dir_from_input(cur_cmd[3:0], pdir[cur_p]))
+                                    sh_dir <= ((auto_aim && any_target_r) ? aim_dir : dir_from_input(cur_cmd[3:0], pdir[cur_p]))
                                               + ((rnd[1:0] == 2'd0) ? 4'hF : (rnd[1:0] == 2'd1) ? 4'h1 : 4'h0);
                                 end
                                 W_NOVA: begin      // a ring of magic bolts all around
@@ -1127,7 +1162,7 @@ module game_core (
                                 default: begin     // pistol, laser, fire staff: one shot
                                     sh_n <= 5'd1; sh_step <= 0; sh_life <= 6'd63;
                                     sh_spd <= (cur_w == W_FIRE) ? 2'd1 : (cur_w == W_LASER) ? 2'd3 : 2'd2;
-                                    sh_dir <= (auto_aim && any_target) ? aim_dir : dir_from_input(cur_cmd[3:0], pdir[cur_p]);
+                                    sh_dir <= (auto_aim && any_target_r) ? aim_dir : dir_from_input(cur_cmd[3:0], pdir[cur_p]);
                                 end
                             endcase
                             sub <= 3'd3;
@@ -1342,7 +1377,7 @@ module game_core (
                                 sh_n    <= (floor_n >= 4'd2) ? 5'd3 : 5'd1;
                                 sh_dir  <= aim16(tdx, tdy) - ((floor_n >= 4'd2) ? 4'd1 : 4'd0);
                                 sh_step <= 4'd1; sh_spd <= 2'd1;
-                                ecd[idx[2:0]] <= 7'd80 - {2'b0, floor_n[2:0], 2'b0} + {2'b0, rnd[4:0]};
+                                ecd[idx[2:0]] <= 7'd60 - {2'b0, floor_n[2:0], 2'b0} + {2'b0, rnd[4:0]};
                                 sub <= 3'd3;
                             end else begin
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
@@ -1353,7 +1388,7 @@ module game_core (
                                 sh_n    <= 5'd3;
                                 sh_dir  <= aim16(tdx, tdy) - 4'd1;
                                 sh_step <= 4'd1; sh_spd <= 2'd1;
-                                ecd[idx[2:0]] <= 7'd100 + {2'b0, rnd[4:0]};
+                                ecd[idx[2:0]] <= 7'd80 + {2'b0, rnd[4:0]};
                                 sub <= 3'd3;
                             end else begin
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
@@ -1364,7 +1399,7 @@ module game_core (
                                 sh_n    <= 5'd2;
                                 sh_dir  <= aim16(tdx, tdy) - 4'd1;
                                 sh_step <= 4'd2; sh_spd <= 2'd1;
-                                ecd[idx[2:0]] <= 7'd70 + {2'b0, rnd[4:0]};
+                                ecd[idx[2:0]] <= 7'd56 + {2'b0, rnd[4:0]};
                                 sub <= 3'd3;
                             end else begin
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
@@ -1386,7 +1421,7 @@ module game_core (
                                 sh_n    <= 5'd5;
                                 sh_dir  <= aim16(tdx, tdy) - 4'd2;
                                 sh_step <= 4'd1; sh_spd <= 2'd1;
-                                ecd[idx[2:0]] <= 7'd90 + {2'b0, rnd[4:0]};
+                                ecd[idx[2:0]] <= 7'd72 + {2'b0, rnd[4:0]};
                                 sub <= 3'd3;
                             end else begin
                                 ecd[idx[2:0]] <= ecd[idx[2:0]] - 1'b1;
@@ -1753,7 +1788,7 @@ module game_core (
                             if (waves_left != 0) begin
                                 // next wave
                                 waves_left  <= waves_left - 1'b1;
-                                wave_n      = 4'd3 + floor_n + {2'b0, room_idx[2:1]};
+                                wave_n      = 4'd4 + floor_n + {2'b0, room_idx[2:1]};
                                 spawn_left  <= (wave_n > 4'd8) ? 4'd8 : wave_n;
                                 spawn_tries <= 0;
                             end else begin
@@ -1772,9 +1807,9 @@ module game_core (
                             for (i = 0; i < 2; i = i + 1)
                                 if (palive[i] && (i == 0 || two_p) && !go_v) begin
                                     // (the Common Room's back door is in the picture's back wall, higher up the room)
-                                    if (door_state[1:0] == 2'd2 && py[i] <= ((room_pic == 3'd4) ? 10'd124 : 10'd30)) begin go_v = 1'b1; go_side = 2'd0; end
+                                    if (door_state[1:0] == 2'd2 && py[i] <= ((room_pic == 4'd4) ? 10'd150 : 10'd30)) begin go_v = 1'b1; go_side = 2'd0; end
                                     else if (door_state[3:2] == 2'd2 && px[i] >= 10'd610) begin go_v = 1'b1; go_side = 2'd1; end
-                                    else if (door_state[5:4] == 2'd2 && py[i] >= 10'd450) begin go_v = 1'b1; go_side = 2'd2; end
+                                    else if (door_state[5:4] == 2'd2 && py[i] >= 10'd438) begin go_v = 1'b1; go_side = 2'd2; end
                                     else if (door_state[7:6] == 2'd2 && px[i] <= 10'd2)   begin go_v = 1'b1; go_side = 2'd3; end
                                 end
                             if (go_v) begin

@@ -319,7 +319,7 @@ ROOMS = [
 def door_free(lay):
     # the doorway cells at the bottom centre are always floor (the game draws the door there)
     for cy in range(56, 60):
-        for cx in range(38, 42):
+        for cx in range(36, 44):          # x 288-351, as wide as the door the game draws
             lay[cy][cx] = False
     return lay
 

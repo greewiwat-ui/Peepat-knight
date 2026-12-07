@@ -47,10 +47,10 @@ module top #(
     wire sw0 = sw0_s[1], sw1 = sw1_s[1], sw2 = sw2_s[1], sw15 = sw15_s[1];
 
     wire [6:0] kb_p1, kb_p2;
-    wire       kb_seen;
+    wire       kb_seen, kb_esc;
     ps2_keyboard u_kbd (
         .clk(clk), .rst(rst), .ps2_clk(PS2_CLK), .ps2_data(PS2_DATA),
-        .p1_cmd(kb_p1), .p2_cmd(kb_p2), .seen(kb_seen));
+        .p1_cmd(kb_p1), .p2_cmd(kb_p2), .esc(kb_esc), .seen(kb_seen));
 
     wire [6:0] p1_cmd, p2_cmd;
     wire       start;
@@ -69,8 +69,19 @@ module top #(
     wire [15:0] rnd;
     lfsr u_lfsr (.clk(clk), .rst(rst), .q(rnd));
 
+    // ---------------- pause menu (ESC) ----------------
+    wire       menu_on, menu_page, menu_quit;
+    wire [1:0] menu_sel;
+    wire [1:0] state;
+    pause_menu u_menu (
+        .clk(clk), .rst(rst), .frame_tick(frame_tick), .playing(state == 2'd1),
+        .esc(kb_esc),
+        .up(bu | kb_p1[0] | kb_p2[0]), .down(bd | kb_p1[1] | kb_p2[1]), .ok(start),
+        .on(menu_on), .sel(menu_sel), .page(menu_page), .quit(menu_quit));
+    wire game_pause = sw15 | menu_on | menu_quit;
+
     // ---------------- game core ----------------
-    wire [1:0]   state, room_type;
+    wire [1:0]   room_type;
     wire         two_p, room_clear;
     wire [3:0]   floor_n, flash_t, shake_t;
     wire [2:0]   room_idx, room_tpl;
@@ -119,7 +130,7 @@ module top #(
     game_core u_game (
         .clk(clk), .rst(rst), .frame_tick(frame_tick),
         .p1_cmd(p1_cmd), .p2_cmd(p2_cmd), .start_btn(start),
-        .two_player_sw(sw0), .auto_aim(sw1), .pause(sw15), .rnd(rnd),
+        .two_player_sw(sw0), .auto_aim(sw1), .pause(game_pause), .quit(menu_quit), .rnd(rnd),
         .state(state), .two_p(two_p), .floor_n(floor_n), .room_idx(room_idx), .room_type(room_type),
         .room_tpl(room_tpl), .room_pic(room_pic), .door_state(door_state), .door_dest(door_dest), .room_clear(room_clear),
         .banner_t(banner_t), .banner_kind(banner_kind), .banner_arg(banner_arg),
@@ -148,7 +159,8 @@ module top #(
         .room_tpl(room_tpl), .room_pic(room_pic), .door_state(door_state), .door_dest(door_dest), .room_clear(room_clear),
         .banner_t(banner_t), .banner_kind(banner_kind), .banner_arg(banner_arg),
         .flash_t(flash_t), .shake_t(shake_t), .score(score), .hiscore(hiscore), .frame_cnt(frame_cnt),
-        .paused(sw15), .auto_aim(sw1),
+        .paused(game_pause), .auto_aim(sw1),
+        .menu_on(menu_on), .menu_sel(menu_sel), .menu_page(menu_page),
         .p_x_flat(p_x), .p_y_flat(p_y), .p_alive_flat(p_alive), .p_hp_flat(p_hp), .p_sh_flat(p_sh),
         .p_en_flat(p_en), .p_dir_flat(p_dir), .p_left_flat(p_left), .p_move_flat(p_move),
         .p_blink_flat(p_blink), .p_wpn_flat(p_wpn), .p_wlv_flat(p_wlv), .p_wpn2_flat(p_wpn2), .p_muz_flat(p_muz),

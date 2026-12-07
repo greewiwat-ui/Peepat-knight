@@ -455,6 +455,66 @@ module tb_top;
                 if (t == 40 || t == 56 || t == 90 || t == 100) capture(frame + 1);
             end
             check(dut.u_game.boss_k == 2'd0 && dut.u_game.balive, "the Hydra is up");
+        end else if ($test$plusargs("menu")) begin
+            // guns held up / down, the wide bottom door with its big icon, the doorway assist,
+            // the ESC pause menu (resume, controls page, back to the title) and the title Hydra
+            sw[0] = 1;
+            #400 rst_n = 1;
+            wait_frames(3);
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(3);
+            @(negedge clk);
+            dut.u_game.room_pic_r = 4'd7;
+            for (t = 0; t < 8; t = t + 1) dut.u_game.ealive[t] = 0;
+            dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
+            dut.u_game.room_clear = 1; dut.u_game.door_state = 8'b0010_0000; dut.u_game.door_dest = 8'b0001_0000;
+            dut.u_game.px[0] = 10'd200; dut.u_game.py[0] = 10'd330; dut.u_game.pw0[0] = 3'd3; dut.u_game.pdir[0] = 4'd4;
+            dut.u_game.px[1] = 10'd420; dut.u_game.py[1] = 10'd330; dut.u_game.pw0[1] = 3'd2; dut.u_game.pdir[1] = 4'd12;
+            dut.u_game.pleft[0] = 0; dut.u_game.pleft[1] = 0;
+            wait_frames(1);
+            capture(frame + 1);
+            wait_frames(2);
+            check(1, "guns up / down, wide door screenshot");
+            // doorway assist: P1 walks straight down from x 250 and still goes through the door
+            @(negedge clk);
+            dut.u_game.px[0] = 10'd250; dut.u_game.py[0] = 10'd380; dut.u_game.px[1] = 10'd420; dut.u_game.py[1] = 10'd200;
+            t = dut.u_game.room_idx;
+            btnd = 1;
+            wait_frames(40);
+            btnd = 0;
+            check(dut.u_game.room_idx != t, "walking down near the door leads through it");
+            wait_frames(3);
+            // ESC opens the menu, the game stops
+            kb_press(0, 8'h76); wait_frames(2); kb_release(0, 8'h76); wait_frames(2);
+            check(dut.menu_on && dut.u_menu.sel == 0, "ESC opens the pause menu on RESUME");
+            t = dut.u_game.px[0];
+            btnr = 1; wait_frames(5); btnr = 0;
+            check(dut.u_game.px[0] == t, "the game is frozen under the menu");
+            capture(frame + 1);
+            wait_frames(2);
+            // S moves down to CONTROLS, SPACE opens the controls page
+            kb_press(0, 8'h1B); wait_frames(2); kb_release(0, 8'h1B); wait_frames(2);
+            check(dut.u_menu.sel == 1, "S moves the cursor to CONTROLS");
+            kb_press(0, 8'h29); wait_frames(2); kb_release(0, 8'h29); wait_frames(2);
+            check(dut.menu_on && dut.menu_page, "FIRE opens the controls page");
+            capture(frame + 1);
+            wait_frames(2);
+            // ESC: back to the menu; ESC again: back to the game
+            kb_press(0, 8'h76); wait_frames(2); kb_release(0, 8'h76); wait_frames(2);
+            check(dut.menu_on && !dut.menu_page, "ESC goes back from the controls page");
+            kb_press(0, 8'h76); wait_frames(2); kb_release(0, 8'h76); wait_frames(3);
+            btnr = 1; wait_frames(5); btnr = 0;
+            check(!dut.menu_on && dut.u_game.state == 2'd1 && dut.u_game.px[0] != t, "ESC on the menu resumes the game");
+            // ESC, BTND twice -> MAIN MENU, BTNC -> title screen
+            kb_press(0, 8'h76); wait_frames(2); kb_release(0, 8'h76); wait_frames(2);
+            btnd = 1; wait_frames(2); btnd = 0; wait_frames(2);
+            btnd = 1; wait_frames(2); btnd = 0; wait_frames(2);
+            check(dut.u_menu.sel == 2, "the board buttons move the cursor to MAIN MENU");
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(4);
+            check(dut.u_game.state == 2'd0 && !dut.menu_on, "MAIN MENU goes back to the title screen");
+            wait_frames(2);
+            check(dut.u_game.state == 2'd0, "holding FIRE does not restart at once");
+            capture(frame + 1);
+            wait_frames(2);
         end else if ($test$plusargs("arsenal")) begin
             // screenshot: the six CPE / KMUTT weapons on the floor, their bullets in the air,
             // and the knights holding two of them
