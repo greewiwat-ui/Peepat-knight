@@ -514,7 +514,7 @@ module game_core (
     wire [7:0] cur_cost = (cur_f == 3'd2) ? {1'b0, w_cost(cur_w) >> 1} : w_cost(cur_w);
 
     // difficulty: floor 1 is the gentle start; from floor 2 the waves get one monster
-    // bigger and the monsters fire about 20-25% more often (HP: +3 per floor after the first)
+    // bigger and the monsters fire about 20-25% more often (HP: +2 per floor after the first)
     wire hard = (floor_n >= 4'd2);
     // where a knight stands (py) when lined up with the side doorways of the picture rooms
     wire [9:0] door_ey = (room_pic == 4'd1) ? 10'd272 : 10'd320;                          // E: centre y - 16
@@ -1029,8 +1029,8 @@ module game_core (
                                               (floor_n == 4'd1) ? 2'd1 : (floor_n == 4'd2) ? 2'd2 : 2'd3, m4);
                             ex[idx[2:0]] <= cx; ey[idx[2:0]] <= cy;
                             etype[idx[2:0]] <= ntype;
-                            // HP: the monster's base, +3 for every floor after the first (max 31)
-                            spawn_hp = {1'b0, hp_of(ntype)} + ({3'b0, floor_n[2:0]} - 6'd1) * 6'd3;
+                            // HP: the monster's base, +2 for every floor after the first (max 31)
+                            spawn_hp = {1'b0, hp_of(ntype)} + ({3'b0, floor_n[2:0]} - 6'd1) * 6'd2;
                             ehp[idx[2:0]] <= (spawn_hp > 6'd31) ? 5'd31 : spawn_hp[4:0];
                             espawn[idx[2:0]] <= 5'd30;
                             ecd[idx[2:0]] <= 7'd60 + {2'b0, rnd[4:0]};
