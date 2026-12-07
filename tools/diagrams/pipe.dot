@@ -1,0 +1,13 @@
+digraph R {
+  rankdir=LR; nodesep=0.3; ranksep=0.45;
+  node [shape=box, style="rounded,filled", fillcolor="#ffffff", color="#2f6db5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#555555", fontname="DejaVu Sans", fontsize=9];
+  xy [label="vga_sync\nx, y", shape=oval, fillcolor="#fff2cc", color="#b58a00"];
+  q [label="Stage Q  (pixel x+2)\nboss heads, manes,\n3x body: distances"];
+  p [label="Stage P  (pixel x+1)\nface ROM look-ups,\n11 character candidates,\nbullet / effect groups"];
+  a [label="Stage A  (pixel x)\ntiles, shadows, keep the\n2 front-most characters,\npick last bullet / effect group,\nHUD and text"];
+  b [label="Stage B\nsprite / face / font ROMs,\npalettes, background RAM,\nlayer the colours"];
+  o [label="output register\nRGB 12-bit", shape=oval, fillcolor="#eeeeee", color="#999999"];
+  xy -> q -> p -> a -> b -> o [label=""];
+  xy -> o [label="HS / VS delayed 3 clocks", style=dashed, constraint=false];
+}

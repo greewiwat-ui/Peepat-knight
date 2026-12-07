@@ -1,0 +1,12 @@
+digraph P {
+  rankdir=LR; nodesep=0.25; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fillcolor="#ffffff", color="#2f6db5", fontname="DejaVu Sans", fontsize=10];
+  edge [color="#555555"];
+  tick [label="frame tick\n(60 Hz)", shape=oval, fillcolor="#fff2cc", color="#b58a00"];
+  sp [label="SPAWN\nnew monsters"]; pl [label="PLAYER\nmove, aim,\nshoot"]; pb [label="PBUL\nhero bullets\n× 24"];
+  en [label="ENEMY\nAI × 8"]; bo [label="BOSS\npatterns"]; eb [label="EBUL\nenemy bullets\n× 32"];
+  it [label="ITEM\npick-ups × 8"]; fx [label="FX / FXB\nparticles × 16"]; rm [label="ROOM\nwaves, doors,\nrevive, game over"];
+  idle [label="IDLE\nwait", shape=oval, fillcolor="#eeeeee", color="#999999"];
+  tick -> sp -> pl -> pb -> en -> bo -> eb -> it -> fx -> rm -> idle;
+  idle -> tick [style=dashed, constraint=false];
+}

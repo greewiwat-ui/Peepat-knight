@@ -1,0 +1,34 @@
+digraph G {
+  rankdir=LR; splines=spline; nodesep=0.35; ranksep=0.6;
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, fillcolor="#ffffff", color="#555555"];
+  edge [color="#666666", fontname="DejaVu Sans", fontsize=9];
+  subgraph cluster_in { label="Board inputs"; fontname="DejaVu Sans Bold"; style="rounded,filled"; fillcolor="#eeeeee"; color="#bbbbbb";
+    kb [label="USB keyboard\n(PIC24 → PS/2)", fillcolor="#e8e8e8"];
+    btn [label="Buttons\nBTNU/D/L/R/C", fillcolor="#e8e8e8"];
+    sw [label="Switches\nSW0 SW1 SW2 SW14 SW15", fillcolor="#e8e8e8"];
+    clk [label="100 MHz clock\nCPU_RESETN", fillcolor="#e8e8e8"];
+  }
+  ps2 [label="ps2_keyboard\nscan codes → keys"];
+  deb [label="debouncer ×5\n10 ms"];
+  mux [label="input_mux\nP1 / P2 commands"];
+  menu [label="pause_menu\nESC menu"];
+  cg [label="clk_gen\nMMCM → 25 MHz"];
+  sync [label="vga_sync\n640×480 @ 60 Hz"];
+  rng [label="lfsr\nrandom numbers"];
+  core [label="game_core\nonce per frame:\nplayers, enemies, bosses,\nbullets, items, rooms", fillcolor="#dbe8f7", color="#2f6db5", penwidth=2];
+  rend [label="vga_renderer\n+ sprite / face / font ROMs\n+ bg_rom (block RAM)", fillcolor="#dbe8f7", color="#2f6db5", penwidth=2];
+  aud [label="audio_pwm\nsound effects"];
+  seg [label="seg7_driver\nscore, room"];
+  led [label="led_ctrl\nHP, energy, state"];
+  subgraph cluster_out { label="Board outputs"; fontname="DejaVu Sans Bold"; style="rounded,filled"; fillcolor="#eeeeee"; color="#bbbbbb";
+    vga [label="VGA monitor", fillcolor="#e8e8e8"];
+    jack [label="Audio jack", fillcolor="#e8e8e8"];
+    s7 [label="7-segment", fillcolor="#e8e8e8"];
+    leds [label="LEDs, RGB LEDs", fillcolor="#e8e8e8"];
+  }
+  kb -> ps2; btn -> deb; ps2 -> mux; deb -> mux; sw -> mux; ps2 -> menu [label="ESC"]; deb -> menu;
+  clk -> cg; cg -> sync; sync -> core [label="frame tick"]; sync -> rend [label="x, y"];
+  mux -> core [label="commands"]; menu -> core [label="pause / quit"]; rng -> core;
+  core -> rend [label="game state"]; core -> aud [label="events"]; core -> seg; core -> led;
+  rend -> vga [label="RGB 4:4:4,\nHS/VS"]; aud -> jack; seg -> s7; led -> leds;
+}

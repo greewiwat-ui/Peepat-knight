@@ -1,0 +1,16 @@
+digraph F {
+  rankdir=LR; nodesep=0.5; ranksep=0.9;
+  node [shape=circle, style=filled, fillcolor="#dbe8f7", color="#2f6db5", fontname="DejaVu Sans Bold", fontsize=11, width=1.3, fixedsize=true];
+  edge [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  T [label="TITLE\n(00)"]; P [label="PLAY\n(01)"]; O [label="GAME\nOVER\n(10)"];
+  M [label="PAUSE\nMENU", shape=doublecircle, fillcolor="#fff2cc", color="#b58a00"];
+  start [shape=point, width=0.15];
+  start -> T [label="reset"];
+  T -> P [label="FIRE / BTNC\n(SW0 picks 1 or 2 players)"];
+  P -> O [label="every hero down"];
+  O -> T [label="FIRE"];
+  P -> M [label="ESC (or SW2 pause)"];
+  M -> P [label="RESUME / ESC"];
+  M -> T [label="MAIN MENU\n(high score kept)"];
+  P -> P [label="room cleared → next room;\nboss beaten → next floor"];
+}
