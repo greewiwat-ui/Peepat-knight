@@ -337,16 +337,16 @@ module game_core (
         case (w)
             W_PISTOL:  w_cd = 6'd12 - {3'b0, lv, 1'b0};
             W_SHOTGUN: w_cd = 6'd26 - {3'b0, lv, 1'b0};
-            W_SMG:     w_cd = 6'd6  - {4'b0, lv};
-            W_LASER:   w_cd = 6'd36 - {2'b0, lv, 2'b0};   // pierces: slower, dearer
+            W_SMG:     w_cd = 6'd9  - {4'b0, lv};            // multimeter: fast, but not a hose
+            W_LASER:   w_cd = 6'd26 - {2'b0, lv, 2'b0};
             W_FIRE:    w_cd = 6'd30 - {2'b0, lv, 2'b0};
             default:   w_cd = 6'd44 - {2'b0, lv, 2'b0};
         endcase
     endfunction
     function [7:0] w_cost(input [2:0] w);                     // energy per shot
         case (w)
-            W_PISTOL: w_cost = 8'd0;  W_SHOTGUN: w_cost = 8'd2; W_SMG: w_cost = 8'd1;
-            W_LASER:  w_cost = 8'd5;  W_FIRE:    w_cost = 8'd6; default: w_cost = 8'd10;
+            W_PISTOL: w_cost = 8'd0;  W_SHOTGUN: w_cost = 8'd2; W_SMG: w_cost = 8'd2;
+            W_LASER:  w_cost = 8'd3;  W_FIRE:    w_cost = 8'd6; default: w_cost = 8'd10;
         endcase
     endfunction
     function [3:0] w_dmg(input [2:0] w, input [1:0] lv);

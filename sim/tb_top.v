@@ -162,12 +162,12 @@ module tb_top;
                 if (rec_part <= 4) begin
                     dut.u_game.room_pic_r = (rec_part == 3) ? 3'd6 : 3'd7;
                     dut.u_game.spawn_left = 4'd7; dut.u_game.spawn_tries = 0; dut.u_game.waves_left = 2'd1;
-                    dut.u_game.exp_p0 = 8'd9; dut.u_game.exp_p1 = 8'd10;
+                    dut.u_game.exp_p0 = 8'd22; dut.u_game.exp_p1 = 8'd23;
                 end else begin
                     dut.u_game.spawn_left = 0; dut.u_game.waves_left = 0;
                     dut.u_game.room_pic_r = 3'd5;
                     dut.u_game.pform[0] = 3'd1; dut.u_game.pform[1] = 3'd1;
-                    dut.u_game.exp_p0 = 8'd56; dut.u_game.exp_p1 = 8'd57;
+                    dut.u_game.exp_p0 = 8'd96; dut.u_game.exp_p1 = 8'd97;
                     dut.u_game.pw1[0] = 3'd4; dut.u_game.pl1[0] = 2'd2; dut.u_game.pslot[0] = 1'b1;
                     dut.u_game.balive = 1; dut.u_game.boss_k = (rec_part == 5) ? 2'd1 : (rec_part == 6) ? 2'd2 : 2'd0;
                     dut.u_game.floor_n = (rec_part == 5) ? 4'd1 : (rec_part == 6) ? 4'd2 : 4'd3;   // the HUD shows the boss's floor
@@ -182,13 +182,13 @@ module tb_top;
                 rec_on = 1;
                 wait_frames(90);                               // title screen
                 btnc = 1; wait_frames(3); btnc = 0;
-                @(negedge clk); dut.u_game.exp_p0 = 8'd9; dut.u_game.exp_p1 = 8'd10;
+                @(negedge clk); dut.u_game.exp_p0 = 8'd22; dut.u_game.exp_p1 = 8'd23;
             end else begin
                 btnc = 1; wait_frames(3); btnc = 0; wait_frames(30);
                 @(negedge clk);
                 dut.u_game.room_idx = 3'd3; dut.u_game.door_dest = 8'hFF;
                 dut.u_game.pform[0] = 3'd1; dut.u_game.pform[1] = 3'd1;
-                dut.u_game.exp_p0 = 8'd56; dut.u_game.exp_p1 = 8'd57;
+                dut.u_game.exp_p0 = 8'd96; dut.u_game.exp_p1 = 8'd97;
                 dut.u_game.pw1[0] = 3'd4; dut.u_game.pl1[0] = 2'd2; dut.u_game.pslot[0] = 1'b1;
                 wait_frames(1);
                 rec_on = 1;
@@ -240,16 +240,16 @@ module tb_top;
             check(shots > 0, "P1 fires with ENTER");
             capture(frame + 40);
             wait_frames(42);
-            // separate levels: P1 has 12 EXP (LV2, level-up face + shop jacket), P2 only 7 (still LV1)
-            @(negedge clk); dut.u_game.exp_p0 = 8'd12; dut.u_game.exp_p1 = 8'd7;
+            // separate levels: P1 has 25 EXP (LV2, level-up face + shop jacket), P2 only 7 (still LV1)
+            @(negedge clk); dut.u_game.exp_p0 = 8'd25; dut.u_game.exp_p1 = 8'd7;
             capture(frame + 12);
             wait_frames(14);
             check(dut.u_game.pform[0] == 1 && dut.u_game.pform[1] == 0, "P1 levels up alone, P2 stays LV1");
             // P2's own face for each level: LV2 (frame 330) and LV3 (frame 420)
-            @(negedge clk); dut.u_game.exp_p1 = 8'd12; dut.u_game.php[0] = 6; dut.u_game.php[1] = 6;
+            @(negedge clk); dut.u_game.exp_p1 = 8'd25; dut.u_game.php[0] = 6; dut.u_game.php[1] = 6;
             wait_frames(70);  capture(frame + 16); wait_frames(18);
             check(dut.u_game.pform[1] == 1, "P2 reaches LV2 (his LV2 face)");
-            @(negedge clk); dut.u_game.exp_p1 = 8'd60; dut.u_game.php[0] = 6; dut.u_game.php[1] = 6;
+            @(negedge clk); dut.u_game.exp_p1 = 8'd100; dut.u_game.php[0] = 6; dut.u_game.php[1] = 6;
             wait_frames(70);  capture(frame + 16); wait_frames(18);
             check(dut.u_game.pform[1] == 2, "P2 reaches LV3 (his LV3 face)");
         end else if ($test$plusargs("boss")) begin
@@ -335,8 +335,8 @@ module tb_top;
             while (!dut.u_game.room_clear && st == 1 && t < 3000) begin
                 @(negedge clk); dut.u_game.php[0] = 3'd6;          // (no blinking, so the captures show him)
                 // level the hero up on the way to show all three outfits
-                if (t == 20) dut.u_game.exp_p0 = 8'd12;
-                if (t == 160) dut.u_game.exp_p0 = 8'd60;
+                if (t == 20) dut.u_game.exp_p0 = 8'd25;
+                if (t == 160) dut.u_game.exp_p0 = 8'd100;
                 bot_step; wait_frames(1); t = t + 1;
                 if (t == 30 || t == 120 || t == 175 || t == 260) capture(frame + 1);
             end
