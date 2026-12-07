@@ -1888,13 +1888,18 @@ module game_core (
             // ==========================================================
             // score: add the pending points one per clock (BCD)
             // ==========================================================
-            if (pend != 0) begin
-                score <= bcd_inc(score);
-                pend  <= pend - 1'b1 + add_pts;
-            end else
-                pend  <= add_pts;
-            exp_p0 <= ({1'b0, exp_p0} + add_xp0 > 9'd255) ? 8'd255 : exp_p0 + add_xp0;
-            exp_p1 <= ({1'b0, exp_p1} + add_xp1 > 9'd255) ? 8'd255 : exp_p1 + add_xp1;
+            // (a new game starts from 0: these come last, so they must not undo that reset)
+            if (frame_tick && state == ST_TITLE && start_edge) begin
+                pend <= 0; exp_p0 <= 0; exp_p1 <= 0;
+            end else begin
+                if (pend != 0) begin
+                    score <= bcd_inc(score);
+                    pend  <= pend - 1'b1 + add_pts;
+                end else
+                    pend  <= add_pts;
+                exp_p0 <= ({1'b0, exp_p0} + add_xp0 > 9'd255) ? 8'd255 : exp_p0 + add_xp0;
+                exp_p1 <= ({1'b0, exp_p1} + add_xp1 > 9'd255) ? 8'd255 : exp_p1 + add_xp1;
+            end
         end
     end
 

@@ -509,12 +509,17 @@ module tb_top;
             btnd = 1; wait_frames(2); btnd = 0; wait_frames(2);
             btnd = 1; wait_frames(2); btnd = 0; wait_frames(2);
             check(dut.u_menu.sel == 2, "the board buttons move the cursor to MAIN MENU");
+            @(negedge clk); dut.u_game.exp_p0 = 8'd40; dut.u_game.exp_p1 = 8'd110;   // LV2 / LV3 when leaving
             btnc = 1; wait_frames(2); btnc = 0; wait_frames(4);
             check(dut.u_game.state == 2'd0 && !dut.menu_on, "MAIN MENU goes back to the title screen");
             wait_frames(2);
             check(dut.u_game.state == 2'd0, "holding FIRE does not restart at once");
             capture(frame + 1);
             wait_frames(2);
+            // a new game starts again from LV1 with no EXP
+            btnc = 1; wait_frames(2); btnc = 0; wait_frames(6);
+            check(dut.u_game.state == 2'd1 && dut.u_game.exp_p0 == 0 && dut.u_game.exp_p1 == 0 &&
+                  dut.u_game.pform[0] == 0 && dut.u_game.pform[1] == 0, "a new game starts at LV1 with 0 EXP");
         end else if ($test$plusargs("arsenal")) begin
             // screenshot: the six CPE / KMUTT weapons on the floor, their bullets in the air,
             // and the knights holding two of them
