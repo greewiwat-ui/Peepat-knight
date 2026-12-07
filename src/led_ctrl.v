@@ -1,8 +1,8 @@
 // led_ctrl: board LEDs.
-//   LED0, LED1, LED2 : mirror SW0 (2-player), SW1 (auto-aim), SW2 (weapon swap)
+//   LED0, LED1, LED2 : mirror SW0 (2-player), SW1 (auto-aim), SW2 (pause)
 //   LED3..LED7       : Player 1 energy as a bar (0..200 -> 0..5 LEDs)
 //   LED8..LED13      : Player 1 HP bar
-//   LED15            : mirrors SW15 (pause)
+//   LED15            : mirrors SW15 (weapon swap)
 //   RGB LED16        : blue = title, red = enemies left, green = room cleared,
 //                      purple = game over. Dimmed to 1/8 brightness with PWM.
 //   RGB LED17        : flashes white with the screen flash (power-ups, explosions)

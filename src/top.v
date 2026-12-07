@@ -55,7 +55,7 @@ module top #(
     wire [6:0] p1_cmd, p2_cmd;
     wire       start;
     input_mux u_mux (
-        .clk(clk), .sw_swap(sw2),
+        .clk(clk), .sw_swap(sw15),           // SW15: swap weapons (far from SW0 / SW1)
         .btn_u(bu), .btn_d(bd), .btn_l(bl), .btn_r(br), .btn_c(bc),
         .kb_p1(kb_p1), .kb_p2(kb_p2),
         .p1_cmd(p1_cmd), .p2_cmd(p2_cmd), .start(start));
@@ -78,7 +78,7 @@ module top #(
         .esc(kb_esc),
         .up(bu | kb_p1[0] | kb_p2[0]), .down(bd | kb_p1[1] | kb_p2[1]), .ok(start),
         .on(menu_on), .sel(menu_sel), .page(menu_page), .quit(menu_quit));
-    wire game_pause = sw15 | menu_on | menu_quit;
+    wire game_pause = sw2 | menu_on | menu_quit;          // SW2 or the ESC menu
 
     // ---------------- game core ----------------
     wire [1:0]   room_type;

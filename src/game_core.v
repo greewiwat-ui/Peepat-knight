@@ -35,7 +35,7 @@ module game_core (
     input  wire        start_btn,
     input  wire        two_player_sw, // SW0, latched when a game starts
     input  wire        auto_aim,      // SW1
-    input  wire        pause,         // SW15 or the pause menu
+    input  wire        pause,         // SW2 or the pause menu
     input  wire        quit,          // pause menu: back to the title screen
     input  wire [15:0] rnd,
 
