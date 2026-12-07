@@ -2,8 +2,8 @@
 //   RESUME     back to the game (ESC does the same)
 //   CONTROLS   a page with each player's keys (FIRE or ESC goes back)
 //   MAIN MENU  leave the run and go back to the title screen
-// Up / down (W S, arrow keys or BTNU BTND) move the cursor, FIRE (any fire key,
-// ENTER or BTNC) chooses. Keys are read once a frame and act on the press only.
+// Up / down (W S, arrow keys or BTNU BTND) move the cursor, FIRE (any fire key
+// or BTNC) chooses. Keys are read once a frame and act on the press only.
 module pause_menu (
     input  wire       clk,
     input  wire       rst,

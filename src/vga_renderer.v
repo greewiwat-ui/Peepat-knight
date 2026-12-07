@@ -1061,54 +1061,65 @@ module vga_renderer (
             if (s_row == 5'd7 && s_col >= 11 && s_col < 29) begin s_ch = sch("PEEPAT CPE JOURNEY", 18, s_col - 11); s_color = 12'h99A; end
             // lower part: 8 lines, 24 px apart (tl_k)
             //   0 PRESS FIRE TO START
-            //   1        P1           P2
-            //   2 MOVE   W A S D      ARROWS
-            //   3 FIRE   ENTER/SPACE  NUM1 OR /      (P2: keys after OR are for
-            //   4 SWAP   E            NUM2 OR .       keyboards without a numpad)
-            //   5 DASH   L-SHIFT      NUM3 OR RSHIFT
-            //   6 SW0 2 PLAYERS   SW1 AUTO-AIM
+            //   1      P1 KEYS  P1 BOARD    P2
+            //   2 MOVE W A S D  BTNU/D/L/R  ARROWS
+            //   3 FIRE SPACE    BTNC        NUM1 OR /      (P2: keys after OR are for
+            //   4 SWAP E        SW2         NUM2 OR .       keyboards without a numpad)
+            //   5 DASH L-SHIFT  -           NUM3 OR RSHIFT
+            //   6 SW0 2 PLAYERS  SW1 AUTO-AIM  ESC PAUSE
             //   7 HI-SCORE 0000
             if (tl_on) begin
                 case (tl_k)
                     3'd0: if (s_col >= 10 && s_col < 29 && frame_cnt[5]) s_ch = sch("PRESS FIRE TO START", 19, s_col - 10);
                     3'd1: begin
-                        if (s_col >= 13 && s_col < 15) begin s_ch = sch("P1", 2, s_col - 13); s_color = 12'hF96; end
-                        if (s_col >= 27 && s_col < 29) begin s_ch = sch("P2", 2, s_col - 27); s_color = 12'h7CF; end
+                        if (s_col >= 6 && s_col < 13)  begin s_ch = sch("P1 KEYS", 7, s_col - 6);   s_color = 12'hF96; end
+                        if (s_col >= 14 && s_col < 22) begin s_ch = sch("P1 BOARD", 8, s_col - 14); s_color = 12'hF96; end
+                        if (s_col >= 25 && s_col < 27) begin s_ch = sch("P2", 2, s_col - 25);       s_color = 12'h7CF; end
                     end
                     3'd6: begin
-                        if (s_col >= 6 && s_col < 19)  begin s_ch = sch("SW0 2 PLAYERS", 13, s_col - 6);  s_color = 12'h99A; end
-                        if (s_col >= 22 && s_col < 34) begin s_ch = sch("SW1 AUTO-AIM", 12, s_col - 22); s_color = 12'h99A; end
+                        if (s_col >= 1 && s_col < 14)  begin s_ch = sch("SW0 2 PLAYERS", 13, s_col - 1);  s_color = 12'h99A; end
+                        if (s_col >= 15 && s_col < 27) begin s_ch = sch("SW1 AUTO-AIM", 12, s_col - 15); s_color = 12'h99A; end
+                        if (s_col >= 29 && s_col < 38) begin s_ch = sch("ESC PAUSE", 9, s_col - 29);     s_color = 12'h99A; end
                     end
                     3'd7: begin
                         if (s_col >= 13 && s_col < 22) begin s_ch = sch("HI-SCORE ", 9, s_col - 13); s_color = 12'h99A; end
                         if (s_col >= 22 && s_col < 26) begin s_ch = digit(hiscore[4*(25 - s_col) +: 4]); s_color = 12'hFC3; end
                     end
                     default: begin                                     // the four control lines
-                        if (s_col >= 3 && s_col < 7) begin
+                        if (s_col >= 1 && s_col < 5) begin
                             s_color = 12'h99A;
                             case (tl_k)
-                                3'd2:    s_ch = sch("MOVE", 4, s_col - 3);
-                                3'd3:    s_ch = sch("FIRE", 4, s_col - 3);
-                                3'd4:    s_ch = sch("SWAP", 4, s_col - 3);
-                                default: s_ch = sch("DASH", 4, s_col - 3);
+                                3'd2:    s_ch = sch("MOVE", 4, s_col - 1);
+                                3'd3:    s_ch = sch("FIRE", 4, s_col - 1);
+                                3'd4:    s_ch = sch("SWAP", 4, s_col - 1);
+                                default: s_ch = sch("DASH", 4, s_col - 1);
                             endcase
                         end
-                        if (s_col >= 9 && s_col < 20) begin
+                        if (s_col >= 6 && s_col < 13) begin
                             s_color = 12'hFCA;
                             case (tl_k)
-                                3'd2:    s_ch = sch("W A S D    ", 11, s_col - 9);
-                                3'd3:    s_ch = sch("ENTER/SPACE", 11, s_col - 9);
-                                3'd4:    s_ch = sch("E          ", 11, s_col - 9);
-                                default: s_ch = sch("L-SHIFT    ", 11, s_col - 9);
+                                3'd2:    s_ch = sch("W A S D", 7, s_col - 6);
+                                3'd3:    s_ch = sch("SPACE  ", 7, s_col - 6);
+                                3'd4:    s_ch = sch("E      ", 7, s_col - 6);
+                                default: s_ch = sch("L-SHIFT", 7, s_col - 6);
                             endcase
                         end
-                        if (s_col >= 22 && s_col < 36) begin
+                        if (s_col >= 14 && s_col < 24) begin
+                            s_color = 12'hFCA;
+                            case (tl_k)
+                                3'd2:    s_ch = sch("BTNU/D/L/R", 10, s_col - 14);
+                                3'd3:    s_ch = sch("BTNC      ", 10, s_col - 14);
+                                3'd4:    s_ch = sch("SW2       ", 10, s_col - 14);
+                                default: s_ch = sch("-         ", 10, s_col - 14);
+                            endcase
+                        end
+                        if (s_col >= 25 && s_col < 39) begin
                             s_color = 12'hAEF;
                             case (tl_k)
-                                3'd2:    s_ch = sch("ARROWS        ", 14, s_col - 22);
-                                3'd3:    s_ch = sch("NUM1 OR /     ", 14, s_col - 22);
-                                3'd4:    s_ch = sch("NUM2 OR .     ", 14, s_col - 22);
-                                default: s_ch = sch("NUM3 OR RSHIFT", 14, s_col - 22);
+                                3'd2:    s_ch = sch("ARROWS        ", 14, s_col - 25);
+                                3'd3:    s_ch = sch("NUM1 OR /     ", 14, s_col - 25);
+                                3'd4:    s_ch = sch("NUM2 OR .     ", 14, s_col - 25);
+                                default: s_ch = sch("NUM3 OR RSHIFT", 14, s_col - 25);
                             endcase
                         end
                     end
@@ -1213,7 +1224,7 @@ module vga_renderer (
                 endcase
             end
             if (state == ST_PLAY && paused && !menu_on && b_row == 4'd6 && b_col >= 7 && b_col < 13) b_ch = sch("PAUSED", 6, b_col - 7);
-            // ---- ESC pause menu (panel x 48-591, y 88-407, drawn in stage B) ----
+            // ---- ESC pause menu (panel x 48-591 / controls page x 8-631, y 88-407, drawn in stage B) ----
             if (state == ST_PLAY && menu_on) begin
                 s_ch = 0; b_ch = 0; b_odd = 0; b_color = 12'hFC3;
                 if (!menu_page) begin
@@ -1232,41 +1243,55 @@ module vga_renderer (
                     if (s_row == 5'd19 && s_col >= 11 && s_col < 28) begin s_ch = sch("ESC: BACK TO GAME", 17, s_col - 11); s_color = 12'h778; end
                 end else begin
                     if (b_row == 4'd3 && b_col >= 6 && b_col < 14) b_ch = sch("CONTROLS", 8, b_col - 6);
+                    // the same table as the title screen (wide panel, x 8-631)
                     if (s_row == 5'd8) begin
-                        if (s_col >= 13 && s_col < 15) begin s_ch = sch("P1", 2, s_col - 13); s_color = 12'hF96; end
-                        if (s_col >= 27 && s_col < 29) begin s_ch = sch("P2", 2, s_col - 27); s_color = 12'h7CF; end
+                        if (s_col >= 6 && s_col < 13)  begin s_ch = sch("P1 KEYS", 7, s_col - 6);   s_color = 12'hF96; end
+                        if (s_col >= 14 && s_col < 22) begin s_ch = sch("P1 BOARD", 8, s_col - 14); s_color = 12'hF96; end
+                        if (s_col >= 25 && s_col < 27) begin s_ch = sch("P2", 2, s_col - 25);       s_color = 12'h7CF; end
                     end
                     if (s_row >= 5'd10 && s_row <= 5'd16 && !s_row[0]) begin
-                        if (s_col >= 5 && s_col < 9) begin
+                        if (s_col >= 1 && s_col < 5) begin
                             s_color = 12'h99A;
                             case (s_row[2:1])
-                                2'd1:    s_ch = sch("MOVE", 4, s_col - 5);
-                                2'd2:    s_ch = sch("FIRE", 4, s_col - 5);
-                                2'd3:    s_ch = sch("SWAP", 4, s_col - 5);
-                                default: s_ch = sch("DASH", 4, s_col - 5);
+                                2'd1:    s_ch = sch("MOVE", 4, s_col - 1);
+                                2'd2:    s_ch = sch("FIRE", 4, s_col - 1);
+                                2'd3:    s_ch = sch("SWAP", 4, s_col - 1);
+                                default: s_ch = sch("DASH", 4, s_col - 1);
                             endcase
                         end
-                        if (s_col >= 10 && s_col < 21) begin
+                        if (s_col >= 6 && s_col < 13) begin
                             s_color = 12'hFCA;
                             case (s_row[2:1])
-                                2'd1:    s_ch = sch("W A S D    ", 11, s_col - 10);
-                                2'd2:    s_ch = sch("ENTER/SPACE", 11, s_col - 10);
-                                2'd3:    s_ch = sch("E          ", 11, s_col - 10);
-                                default: s_ch = sch("L-SHIFT    ", 11, s_col - 10);
+                                2'd1:    s_ch = sch("W A S D", 7, s_col - 6);
+                                2'd2:    s_ch = sch("SPACE  ", 7, s_col - 6);
+                                2'd3:    s_ch = sch("E      ", 7, s_col - 6);
+                                default: s_ch = sch("L-SHIFT", 7, s_col - 6);
                             endcase
                         end
-                        if (s_col >= 22 && s_col < 36) begin
+                        if (s_col >= 14 && s_col < 24) begin
+                            s_color = 12'hFCA;
+                            case (s_row[2:1])
+                                2'd1:    s_ch = sch("BTNU/D/L/R", 10, s_col - 14);
+                                2'd2:    s_ch = sch("BTNC      ", 10, s_col - 14);
+                                2'd3:    s_ch = sch("SW2       ", 10, s_col - 14);
+                                default: s_ch = sch("-         ", 10, s_col - 14);
+                            endcase
+                        end
+                        if (s_col >= 25 && s_col < 39) begin
                             s_color = 12'hAEF;
                             case (s_row[2:1])
-                                2'd1:    s_ch = sch("ARROWS        ", 14, s_col - 22);
-                                2'd2:    s_ch = sch("NUM1 OR /     ", 14, s_col - 22);
-                                2'd3:    s_ch = sch("NUM2 OR .     ", 14, s_col - 22);
-                                default: s_ch = sch("NUM3 OR RSHIFT", 14, s_col - 22);
+                                2'd1:    s_ch = sch("ARROWS        ", 14, s_col - 25);
+                                2'd2:    s_ch = sch("NUM1 OR /     ", 14, s_col - 25);
+                                2'd3:    s_ch = sch("NUM2 OR .     ", 14, s_col - 25);
+                                default: s_ch = sch("NUM3 OR RSHIFT", 14, s_col - 25);
                             endcase
                         end
                     end
-                    if (s_row == 5'd18 && s_col >= 9 && s_col < 31)  begin s_ch = sch("P1 ALSO: BOARD BUTTONS", 22, s_col - 9); s_color = 12'hFCA; end
-                    if (s_row == 5'd20 && s_col >= 7 && s_col < 32)  begin s_ch = sch("BTNU/D/L/R MOVE BTNC FIRE", 25, s_col - 7); s_color = 12'hFCA; end
+                    if (s_row == 5'd19) begin
+                        if (s_col >= 1 && s_col < 14)  begin s_ch = sch("SW0 2 PLAYERS", 13, s_col - 1);  s_color = 12'h99A; end
+                        if (s_col >= 15 && s_col < 27) begin s_ch = sch("SW1 AUTO-AIM", 12, s_col - 15); s_color = 12'h99A; end
+                        if (s_col >= 29 && s_col < 38) begin s_ch = sch("ESC PAUSE", 9, s_col - 29);     s_color = 12'h99A; end
+                    end
                     if (s_row == 5'd22 && s_col >= 11 && s_col < 28 && frame_cnt[5]) begin s_ch = sch("FIRE OR ESC: BACK", 17, s_col - 11); s_color = 12'h99A; end
                 end
             end
@@ -1389,7 +1414,7 @@ module vga_renderer (
     reg        a_hpb; reg [11:0] a_hpbc;
     reg [7:0]  a_sch; reg [11:0] a_scol; reg [2:0] a_srow, a_sbit; reg a_s_ok;
     reg [7:0]  a_bch; reg [11:0] a_bcol; reg [2:0] a_brow, a_bbit; reg a_brain;
-    reg [3:0]  a_flash; reg a_dim; reg a_menu;
+    reg [3:0]  a_flash; reg a_dim; reg a_menu; reg a_mpage;
 
     always @(posedge clk) begin
         a_active <= active; a_x <= x; a_y <= y; a_state <= state;
@@ -1418,7 +1443,7 @@ module vga_renderer (
         a_bch <= b_ch; a_bcol <= b_color; a_brow <= y[4:2]; a_bbit <= 3'd7 - xb[4:2]; a_brain <= b_rain;
         a_flash <= flash_t;
         a_dim <= (state == ST_OVER) || (state == ST_PLAY && paused);
-        a_menu <= (state == ST_PLAY) && menu_on;
+        a_menu <= (state == ST_PLAY) && menu_on; a_mpage <= menu_page;
     end
 
     // =====================================================================
@@ -1477,8 +1502,9 @@ module vga_renderer (
         if (a_hpb) c = a_hpbc;
         if (a_state == ST_OVER && a_y >= 10'd112 && a_y < 10'd368 && a_x >= 10'd128 && a_x < 10'd512)
             c = (a_y < 10'd116 || a_y >= 10'd364 || a_x < 10'd132 || a_x >= 10'd508) ? 12'hFC3 : 12'h102;
-        if (a_menu && a_y >= 10'd88 && a_y < 10'd408 && a_x >= 10'd48 && a_x < 10'd592)
-            c = (a_y < 10'd92 || a_y >= 10'd404 || a_x < 10'd52 || a_x >= 10'd588) ? 12'hFC3 : 12'h102;
+        // menu panel x 48-591; the controls page is wider (x 8-631) for the 3-column table
+        if (a_menu && a_y >= 10'd88 && a_y < 10'd408 && a_x >= (a_mpage ? 10'd8 : 10'd48) && a_x < (a_mpage ? 10'd632 : 10'd592))
+            c = (a_y < 10'd92 || a_y >= 10'd404 || a_x < (a_mpage ? 10'd12 : 10'd52) || a_x >= (a_mpage ? 10'd628 : 10'd588)) ? 12'hFC3 : 12'h102;
         if (s_on) c = a_scol;
         if (b_sh && !b_on) c = 12'h000;
         if (b_on) c = a_brain ? rainbow(a_x[7:5] + a_y[6:4] + frame_cnt[3:1]) : a_bcol;

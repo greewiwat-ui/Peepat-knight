@@ -236,8 +236,8 @@ module tb_top;
             shots = 0; kb_press(0, 8'h69); wait_frames(30); kb_release(0, 8'h69);
             check(shots > 0, "P2 fires with numpad 1");
             wait_frames(20);
-            shots = 0; kb_press(0, 8'h5A); wait_frames(30); kb_release(0, 8'h5A);
-            check(shots > 0, "P1 fires with ENTER");
+            shots = 0; kb_press(0, 8'h29); wait_frames(30); kb_release(0, 8'h29);
+            check(shots > 0, "P1 fires with SPACE");
             capture(frame + 40);
             wait_frames(42);
             // separate levels: P1 has 25 EXP (LV2, level-up face + shop jacket), P2 only 7 (still LV1)

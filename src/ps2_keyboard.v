@@ -11,7 +11,8 @@
 //   key released : F0 <code>         or  E0 F0 <code>
 // The E0 prefix matters: Down arrow is E0 72 but Numpad 2 is plain 72.
 //
-// Player 1 : W A S D move, SPACE or ENTER fire, E swap weapon, LEFT SHIFT dash
+// Player 1 : W A S D move, SPACE fire, E swap weapon, LEFT SHIFT dash
+//            (or the board: BTNU/D/L/R move, BTNC fire, SW2 swap)
 // Player 2 : arrow keys move, then either set works at the same time
 //              numpad      : 1 fire, 2 swap weapon, 3 dash
 //              no numpad   : / fire, . swap weapon, RIGHT SHIFT dash
@@ -122,7 +123,7 @@ module ps2_keyboard #(
         end
     end
 
-    assign p1_cmd = {k_e, k_lshift, k_space | k_enter, k_d, k_a, k_s, k_w};
+    assign p1_cmd = {k_e, k_lshift, k_space, k_d, k_a, k_s, k_w};   // ENTER is not used
     assign p2_cmd = {k_kp2 | k_dot, k_kp3 | k_rshift, k_kp1 | k_slash,
                      k_right, k_left, k_down, k_up};
 endmodule

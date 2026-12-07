@@ -33,7 +33,7 @@ module tb_ps2_keyboard;
         kb_press(0, 8'h1C);  check(p1 == 7'b0000100, "A = P1 left");   kb_release(0, 8'h1C);
         kb_press(0, 8'h1B);  check(p1 == 7'b0000010, "S = P1 down");   kb_release(0, 8'h1B);
         kb_press(0, 8'h29);  check(p1 == 7'b0010000, "SPACE = P1 fire"); kb_release(0, 8'h29);
-        kb_press(0, 8'h5A);  check(p1 == 7'b0010000, "ENTER = P1 fire"); kb_release(0, 8'h5A);
+        kb_press(0, 8'h5A);  check(p1 == 7'b0000000, "ENTER does nothing"); kb_release(0, 8'h5A);
         kb_press(0, 8'h24);  check(p1 == 7'b1000000, "E = P1 swap");   kb_release(0, 8'h24);
         kb_press(0, 8'h12);  check(p1 == 7'b0100000, "LEFT SHIFT = P1 dash"); kb_release(0, 8'h12);
         check(p1 == 0 && p2 == 0, "P1 keys never touched P2");
