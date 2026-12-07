@@ -1064,8 +1064,8 @@ module vga_renderer (
             //   1      P1 KEYS  P1 BOARD    P2
             //   2 MOVE W A S D  BTNU/D/L/R  ARROWS
             //   3 FIRE SPACE    BTNC        NUM1 OR /      (P2: keys after OR are for
-            //   4 SWAP E        SW15        NUM2 OR .       keyboards without a numpad)
-            //   5 DASH L-SHIFT  -           NUM3 OR RSHIFT
+            //   4 SWAP E        SW14        NUM2 OR .       keyboards without a numpad)
+            //   5 DASH L-SHIFT  SW15        NUM3 OR RSHIFT
             //   6 SW0 2 PLAYERS  SW1 AUTO-AIM  ESC PAUSE
             //   7 HI-SCORE 0000
             if (tl_on) begin
@@ -1109,8 +1109,8 @@ module vga_renderer (
                             case (tl_k)
                                 3'd2:    s_ch = sch("BTNU/D/L/R", 10, s_col - 14);
                                 3'd3:    s_ch = sch("BTNC      ", 10, s_col - 14);
-                                3'd4:    s_ch = sch("SW15      ", 10, s_col - 14);
-                                default: s_ch = sch("-         ", 10, s_col - 14);
+                                3'd4:    s_ch = sch("SW14      ", 10, s_col - 14);
+                                default: s_ch = sch("SW15      ", 10, s_col - 14);
                             endcase
                         end
                         if (s_col >= 25 && s_col < 39) begin
@@ -1273,8 +1273,8 @@ module vga_renderer (
                             case (s_row[2:1])
                                 2'd1:    s_ch = sch("BTNU/D/L/R", 10, s_col - 14);
                                 2'd2:    s_ch = sch("BTNC      ", 10, s_col - 14);
-                                2'd3:    s_ch = sch("SW15      ", 10, s_col - 14);
-                                default: s_ch = sch("-         ", 10, s_col - 14);
+                                2'd3:    s_ch = sch("SW14      ", 10, s_col - 14);
+                                default: s_ch = sch("SW15      ", 10, s_col - 14);
                             endcase
                         end
                         if (s_col >= 25 && s_col < 39) begin

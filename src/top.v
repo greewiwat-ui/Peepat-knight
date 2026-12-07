@@ -37,14 +37,15 @@ module top #(
     debouncer #(.STABLE_CYCLES(DEBOUNCE_CYCLES)) db_c (.clk(clk), .rst(rst), .din(BTNC), .dout(bc));
 
     // switches are synchronised to the clock
-    reg [1:0] sw0_s, sw1_s, sw2_s, sw15_s;
+    reg [1:0] sw0_s, sw1_s, sw2_s, sw14_s, sw15_s;
     always @(posedge clk) begin
         sw0_s  <= {sw0_s[0],  SW[0]};
         sw1_s  <= {sw1_s[0],  SW[1]};
         sw2_s  <= {sw2_s[0],  SW[2]};
+        sw14_s <= {sw14_s[0], SW[14]};
         sw15_s <= {sw15_s[0], SW[15]};
     end
-    wire sw0 = sw0_s[1], sw1 = sw1_s[1], sw2 = sw2_s[1], sw15 = sw15_s[1];
+    wire sw0 = sw0_s[1], sw1 = sw1_s[1], sw2 = sw2_s[1], sw14 = sw14_s[1], sw15 = sw15_s[1];
 
     wire [6:0] kb_p1, kb_p2;
     wire       kb_seen, kb_esc;
@@ -55,7 +56,7 @@ module top #(
     wire [6:0] p1_cmd, p2_cmd;
     wire       start;
     input_mux u_mux (
-        .clk(clk), .sw_swap(sw15),           // SW15: swap weapons (far from SW0 / SW1)
+        .clk(clk), .sw_swap(sw14), .sw_dash(sw15),   // SW14 swap, SW15 dash (far from SW0 / SW1)
         .btn_u(bu), .btn_d(bd), .btn_l(bl), .btn_r(br), .btn_c(bc),
         .kb_p1(kb_p1), .kb_p2(kb_p2),
         .p1_cmd(p1_cmd), .p2_cmd(p2_cmd), .start(start));

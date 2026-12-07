@@ -12,7 +12,7 @@
 // The E0 prefix matters: Down arrow is E0 72 but Numpad 2 is plain 72.
 //
 // Player 1 : W A S D move, SPACE fire, E swap weapon, LEFT SHIFT dash
-//            (or the board: BTNU/D/L/R move, BTNC fire, SW15 swap)
+//            (or the board: BTNU/D/L/R move, BTNC fire, SW14 swap, SW15 dash)
 // Player 2 : arrow keys move, then either set works at the same time
 //              numpad      : 1 fire, 2 swap weapon, 3 dash
 //              no numpad   : / fire, . swap weapon, RIGHT SHIFT dash
