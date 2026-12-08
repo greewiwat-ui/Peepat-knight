@@ -80,7 +80,13 @@ module tb_demo;
     reg [11:0] fb [0:307199];
     integer fp = 0;
     reg dbg = 0;
+    // sound events of each game frame (one-clock pulses), for the clip's sound track
+    reg [9:0] evacc = 0;
+    integer efd = 0;
+    reg nohex = 0;
     always @(posedge clk) if (rst_n) begin
+        evacc = evacc | {dut.ev_open, dut.ev_boom, dut.ev_power, dut.ev_over, dut.ev_clear,
+                         dut.ev_hurt, dut.ev_kill, dut.ev_hit, dut.ev_shoot, dut.ev_start};
         if (a3 && rec_draw) begin fb[fp] = {r, g, b}; fp = fp + 1; end
         if (dut.u_sync.x == 10'd0 && dut.u_sync.y == 10'd480) begin
             frame = frame + 1;
@@ -91,8 +97,10 @@ module tb_demo;
                          dut.u_game.door_state, dut.u_game.balive, dut.u_game.bhp);
                 $fflush;
             end
+            if (recording && evacc != 0) $fwrite(efd, "%0d %h\n", recf, evacc);
+            evacc = 0;
             if (rec_draw) begin
-                $writememh($sformatf("%0s/f%05d.hex", outdir, recf / 2 - 1), fb);
+                if (!nohex) $writememh($sformatf("%0s/f%05d.hex", outdir, recf / 2 - 1), fb);
                 // t keys btns sw led state clear score floor room flash sound two_p php0 php1 menu
                 $fwrite(lfd, "%0d %h %0d%0d%0d%0d%0d %h %h %0d %0d %h %0d %0d %0d %0d %0d %0d %0d %0d\n",
                         recf / 2 - 1, keys, btnu, btnd, btnl, btnr, btnc, sw, led, dut.u_game.state, dut.u_game.room_clear,
@@ -266,7 +274,9 @@ module tb_demo;
     initial begin
         if (!$value$plusargs("scene=%s", scene)) scene = "main";
         outdir = {"sim/demo/", scene};
-        lfd = $fopen({outdir, "/log.txt"}, "w");
+        nohex = $test$plusargs("nohex");                        // +nohex: only the logs (e.g. a sound re-run)
+        lfd = $fopen({outdir, nohex ? "/log2.txt" : "/log.txt"}, "w");
+        efd = $fopen({outdir, "/sound.txt"}, "w");
         dbg = $test$plusargs("dbg");
         if (!$value$plusargs("every=%d", every)) every = 2;     // e.g. +every=60: a quick preview
         #400 rst_n = 1;
@@ -456,6 +466,7 @@ module tb_demo;
         kb_set(0);
         if (fd != 0) $fclose(fd);
         $fclose(lfd);
+        $fclose(efd);
         $display("%0s: recorded %0d frames, %0d game frames", scene, rt, frame);
         $finish;
     end
