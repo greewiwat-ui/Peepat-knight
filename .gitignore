@@ -10,3 +10,5 @@ vivado*
 obj_vid/
 sim/video/
 __pycache__/
+sim/demo/
+demo_out/

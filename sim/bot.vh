@@ -10,6 +10,7 @@
 integer bot_dx, bot_dy, bot_tx, bot_ty, bot_stuck = 0, bot_last_x = 0, bot_last_y = 0, bot_t = 0, bot_i, bot_s;
 integer bot_px, bot_py;
 reg     bot_have;
+reg     bot_take_any = 0;     // demo: walk onto any weapon (swap it in)
 
 task bot_step;
     begin
@@ -51,7 +52,7 @@ task bot_step;
                     (dut.u_game.itype[bot_i] == 2 ||                                   // closed chest
                      dut.u_game.itype[bot_i] == 5 ||                                   // shrine
                      (dut.u_game.itype[bot_i] == 4 &&                                  // weapon we can use
-                      (dut.u_game.pw1[0] == 7 ||
+                      (bot_take_any || dut.u_game.pw1[0] == 7 ||
                        dut.u_game.idata[bot_i][2:0] == (dut.u_game.pslot[0] ? dut.u_game.pw1[0] : dut.u_game.pw0[0]))))) begin
                     bot_tx = dut.u_game.ix[bot_i]; bot_ty = dut.u_game.iy[bot_i]; bot_have = 1;
                 end
