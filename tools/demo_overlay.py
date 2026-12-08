@@ -6,7 +6,7 @@ usage: demo_overlay.py SCENE_DIR FIRST LAST OUT.mp4 SCENE_NO
   FIRST/LAST frame range (LAST exclusive)
   SCENE_NO   1..11, picks the caption and which panels are highlighted
 """
-import subprocess, sys
+import os, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -225,7 +225,10 @@ def main():
     n = last - first
     for f in range(first, last):
         t = (f - first) / 30.0
-        p = log[f]
+        fl = f
+        while fl not in log or not os.path.exists(f"{sdir}/f{fl:05d}.hex"):
+            fl -= 1                       # the very last frame may be missing: repeat the one before
+        p = log[fl]
         keys, btns, sw, led = int(p[1], 16), p[2], int(p[3], 16), int(p[4], 16)
         state, clear, score = int(p[5]), int(p[6]), int(p[7], 16)
         floor, room, flash, sound = int(p[8]), int(p[9]), int(p[10]), int(p[11])
@@ -241,7 +244,7 @@ def main():
             else: hl_out = "snd"
         if no == 3:
             hl_in = 2 < t < 12
-        g = load_frame(f"{sdir}/f{f:05d}.hex")
+        g = load_frame(f"{sdir}/f{fl:05d}.hex")
         g = g.resize((GW, GH), Image.NEAREST)
         d.rounded_rectangle((GX - 8, GY - 8 + 0, GX + GW + 8, GY + GH + 8), 10, fill=(8, 12, 22),
                             outline=HL if hl_game else EDGE, width=4 if hl_game else 2)
@@ -254,7 +257,7 @@ def main():
             sub2 = ROOM_NAMES[min(6, (f - first) * 7 // n)]
         if no == 6:
             k = (f - first) // 108
-            sub2 = WEAPONS[k] if k < 6 else ("LEVEL UP: SHOP JACKET" if f - first < 780 else "LEVEL UP: GRADUATION GOWN")
+            sub2 = WEAPONS[k] if k < 6 else "LEVEL UP: SHOP JACKET"
         if no == 9:
             for a, b, name in BOSSES:
                 if a <= f < b: sub2 = name

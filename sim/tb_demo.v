@@ -213,6 +213,7 @@ module tb_demo;
             15: begin dut.u_game.php[0] <= 1; dut.u_game.psh[0] <= 0; dut.u_game.pinv[0] <= 0; end
             16: begin dut.u_game.php[0] <= 0; dut.u_game.palive[0] <= 0; end
             17: if (dut.u_game.exp_p0 > aa) dut.u_game.exp_p0 <= aa;          // no level-up yet
+            18: begin dut.u_game.px[0] <= 304; dut.u_game.py[0] <= 444; end  // in the front doorway
             default: ;
         endcase
         act = 0;
@@ -249,7 +250,13 @@ module tb_demo;
             repeat (3) step;
             while (!dut.u_game.room_clear) step;
             do_act(5, 0, 0);
+            // unrecorded: skip the walk (furniture in some rooms) and step out of the front door
+            bot_on = 0;
+            do_act(18, 0, 0);
+            extra[2] = 1;
             while (dut.u_game.room_type != 3) begin heal(0); step; end
+            extra[2] = 0;
+            bot_on = 1;
         end
     endtask
 
