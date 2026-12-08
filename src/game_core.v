@@ -517,6 +517,11 @@ module game_core (
     // bigger and the monsters fire about 20-25% more often (HP: +2 per floor after the first)
     wire hard = (floor_n >= 4'd2);
     // where a knight stands (py) when lined up with the side doorways of the picture rooms
+    // where a room's treasure chest goes
+    wire [9:0] chest_x = (room_pic == 4'd4) ? 10'd488 : (room_pic == 4'd7) ? 10'd432 :
+                         (room_pic == 4'd8) ? 10'd344 : 10'd304;
+    wire [9:0] chest_y = (room_pic == 4'd4) ? 10'd300 : (room_pic == 4'd7) ? 10'd320 :
+                         (room_pic == 4'd8) ? 10'd232 : 10'd280;
     wire [9:0] door_ey = (room_pic == 4'd1) ? 10'd272 : 10'd320;                          // E: centre y - 16
     wire [9:0] door_wy = (room_pic == 4'd1) ? 10'd380 : (room_pic == 4'd2) ? 10'd320 : 10'd400;   // W
     // nearest target (live enemy or boss) to the current knight, for auto-aim
@@ -1826,17 +1831,21 @@ module game_core (
                         // place waiting room objects (one per clock)
                         if (pend_shrine && has_i) begin
                             pend_shrine <= 1'b0;
-                            // Common Room: the big table is in the middle, use the free corner by the sofa
-                            ix[free_i] <= (room_pic == 3'd4) ? 10'd150 : 10'd304;
-                            iy[free_i] <= (room_pic == 3'd4) ? 10'd396 : 10'd224; itype[free_i] <= IT_SHRINE;
+                            // on open floor, never on furniture: Common Room by the sofa, room 1114 in front of
+                            // the tables, computer lab in the aisle right of the middle desks
+                            ix[free_i] <= (room_pic == 4'd4) ? 10'd150 : (room_pic == 4'd8) ? 10'd344 : 10'd304;
+                            iy[free_i] <= (room_pic == 4'd4) ? 10'd396 : (room_pic == 4'd7) ? 10'd344 :
+                                          (room_pic == 4'd8) ? 10'd312 : 10'd224;
+                            itype[free_i] <= IT_SHRINE;
                             idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
                         end else if (pend_chest && has_i) begin
                             pend_chest <= 1'b0;
-                            // Common Room: the free corner on the right
-                            ix[free_i] <= (room_pic == 3'd4) ? 10'd488 : 10'd304;
-                            iy[free_i] <= (room_pic == 3'd4) ? 10'd300 : 10'd280;
+                            // on open floor (the weapon drops 40 px below it): Common Room right corner,
+                            // room 1114 in front of the right tables, computer lab in the aisle
+                            ix[free_i] <= chest_x;
+                            iy[free_i] <= chest_y;
                             itype[free_i] <= IT_CHEST; idata[free_i] <= 0; ilock[free_i] <= 0; ialv[free_i] <= 1'b1;
-                            push_burst((room_pic == 3'd4) ? 10'd504 : 10'd320, (room_pic == 3'd4) ? 10'd316 : 10'd296, 2'd3, 4'd1, 4'd6);
+                            push_burst(chest_x + 10'd16, chest_y + 10'd16, 2'd3, 4'd1, 4'd6);
                         end else if (pend_portal && has_i) begin
                             pend_portal <= 1'b0;
                             // in open floor of each room: department hall middle, lecture hall aisle, room 1119 top strip,
