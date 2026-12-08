@@ -1,5 +1,5 @@
 digraph G {
-  rankdir=LR; splines=spline; nodesep=0.35; ranksep=0.6;
+  rankdir=TB; splines=spline; nodesep=0.35; ranksep=0.6;
   node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, fillcolor="#ffffff", color="#555555"];
   edge [color="#666666", fontname="DejaVu Sans", fontsize=9];
   subgraph cluster_in { label="Board inputs"; fontname="DejaVu Sans Bold"; style="rounded,filled"; fillcolor="#eeeeee"; color="#bbbbbb";
