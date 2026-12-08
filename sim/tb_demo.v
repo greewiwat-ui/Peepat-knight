@@ -171,9 +171,10 @@ module tb_demo;
     // scene process (a coroutine) would make Verilator evaluate much of the design
     // twice per clock. The scene process asks with do_act(code, a, b).
     integer act = 0, aa = 0, ab = 0, j, nal;
-    reg fast_mode = 1;
+    reg fast_mode = 1, keybg = 0;
     always @(posedge clk) begin
         dut.u_sync.sim_fast = fast_mode;
+        dut.u_render.sim_keybg = keybg;
         case (act)
             1: begin                                                    // heal player aa
                 if (dut.u_game.palive[aa] && dut.u_game.php[aa] < 3) dut.u_game.php[aa] <= 3'd6;
@@ -222,6 +223,21 @@ module tb_demo;
             16: begin dut.u_game.php[0] <= 0; dut.u_game.palive[0] <= 0; end
             17: if (dut.u_game.exp_p0 > aa) dut.u_game.exp_p0 <= aa;          // no level-up yet
             18: begin dut.u_game.px[0] <= 304; dut.u_game.py[0] <= 444; end  // in the front doorway
+            19: begin                                                   // sprites: two heroes standing, set weapons
+                dut.u_game.px[0] <= 160; dut.u_game.py[0] <= 300; dut.u_game.px[1] <= 420; dut.u_game.py[1] <= 300;
+                dut.u_game.pw0[0] <= 3'd4; dut.u_game.pslot[0] <= 0; dut.u_game.pl0[0] <= 0;
+                dut.u_game.pw0[1] <= 3'd1; dut.u_game.pslot[1] <= 0; dut.u_game.pl0[1] <= 0;
+                dut.u_game.pdir[0] <= 4'd0; dut.u_game.pleft[0] <= 0; dut.u_game.pdir[1] <= 4'd8; dut.u_game.pleft[1] <= 1;
+                dut.u_game.exp_p0 <= 0; dut.u_game.exp_p1 <= 0; dut.u_game.banner_t <= 0;
+                dut.u_game.pinv[0] <= 0; dut.u_game.pinv[1] <= 0;
+            end
+            20: begin                                                   // sprites: boss aa standing at (ab, 150), idle
+                dut.u_game.balive <= 1; dut.u_game.boss_k <= aa; dut.u_game.bx_b <= ab; dut.u_game.by_b <= 10'd150;
+                dut.u_game.bintro <= 7'd100; dut.u_game.bhp <= 8'd200; dut.u_game.bmax <= 8'd200; dut.u_game.bflash <= 0;
+                dut.u_game.banner_t <= 0;
+                for (j = 0; j < 32; j = j + 1) dut.u_game.kalv[j] <= 0;
+            end
+            21: begin dut.u_game.bhp <= 8'd60; dut.u_game.bintro <= 7'd100; end      // Hydra below half HP
             default: ;
         endcase
         act = 0;
@@ -460,6 +476,23 @@ module tb_demo;
                 if (st == 2 && T >= 540 && T < 543) extra[4] = 1;    // SPACE: back to the title
                 step;
             end
+        end
+
+        else if (scene == "sprites") begin
+            // still pictures for cut-outs: heroes at LV1 (P1 Orange Staff, P2 Goose Gun), then each boss
+            sw[0] = 1; bot_on = 0;
+            start_game;
+            end_room;
+            repeat (40) step;
+            keybg = 1;
+            do_act(19, 0, 0); repeat (3) step;
+            recording = 1; repeat (8) begin do_act(19, 0, 0); step; end recording = 0;   // rt 0-3: heroes
+            for (k = 0; k < 3; k = k + 1) begin
+                do_act(20, (k == 0) ? 1 : (k == 1) ? 2 : 0, 260); repeat (4) step;
+                recording = 1; repeat (8) begin do_act(20, (k == 0) ? 1 : (k == 1) ? 2 : 0, 260); step; end recording = 0;
+            end
+            do_act(21, 0, 0); repeat (4) step;                         // the Hydra, angry
+            recording = 1; repeat (8) begin do_act(21, 0, 0); step; end recording = 0;
         end
 
         btnc = 0; btnu = 0; btnd = 0; btnr = 0; btnl = 0;

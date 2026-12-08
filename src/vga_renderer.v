@@ -303,8 +303,17 @@ module vga_renderer (
     wire [9:0] bgx = (wx > 10'd639) ? 10'd639 : wx;
     wire [4:0]  bg_q;
     wire [11:0] bg_rgb;
-    bg_rom        u_bg    (.clk(clk), .pic(room_pic), .px(bgx[9:1]), .py(bgy[8:1]), .q(bg_q));
+`ifdef SIM
+    // simulation only (sim/tb_demo.v +scene=sprites): a flat key colour behind the
+    // sprites, so they can be cut out as transparent pictures
+    reg sim_keybg = 1'b0;
+    wire [11:0] bg_rgb_room;
+    rooms_palette u_bgpal (.pic(room_pic), .idx(bg_q), .rgb(bg_rgb_room));
+    assign bg_rgb = sim_keybg ? 12'h0F0 : bg_rgb_room;
+`else
     rooms_palette u_bgpal (.pic(room_pic), .idx(bg_q), .rgb(bg_rgb));
+`endif
+    bg_rom        u_bg    (.clk(clk), .pic(room_pic), .px(bgx[9:1]), .py(bgy[8:1]), .q(bg_q));
     // door tiles (locked bars / open) are still drawn as tiles on top of the picture
     wire pic_px = (room_pic != 3'd0) && (y >= 10'd32) && (kind != 3'd3) && (kind != 3'd4);
 
