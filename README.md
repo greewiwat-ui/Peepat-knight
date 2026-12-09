@@ -128,8 +128,8 @@ vivado -mode batch -source build.tcl
 This creates `build/peepat_knight.bit`, plus `build/utilization.rpt` and `build/timing.rpt`.
 Program the board with Hardware Manager (Open Target → Program Device).
 
-Result with Vivado 2024.2 on the XC7A100T: timing met at 25 MHz (worst setup slack +0.247 ns, worst
-hold slack +0.026 ns); 41,578 LUTs (66 %), 6,137 flip-flops (5 %), 95 block RAM tiles (70 %) and
+Result with Vivado 2024.2 on the XC7A100T: timing met at 25 MHz (worst setup slack +0.551 ns, worst
+hold slack +0.066 ns); 41,578 LUTs (66 %), 6,137 flip-flops (5 %), 95 block RAM tiles (70 %) and
 38 DSP slices (16 %). A full build takes about 50 minutes.
 
 ### Vivado (GUI project)
