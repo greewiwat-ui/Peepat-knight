@@ -88,6 +88,7 @@ STEPS = [
     (42, 45, "ALL IN PARALLEL", "Every block runs at the same time on every 25 MHz clock.", ALL, True),
 ]
 DUR = 45
+DOTS = True
 
 
 def step_at(t):
@@ -167,12 +168,15 @@ def frame(t, base):
         if a[3]:
             (x0, y0), (x1, y1) = a[2][-2], a[2][-1]
             mx, my = (a[2][0][0] + a[2][1][0]) / 2, (a[2][0][1] + a[2][1][1]) / 2
-            if a[3] in ("frame tick", "game state"):
+            if a[3] == "frame tick":
                 mx, my = a[2][1][0], (a[2][1][1] + a[2][2][1]) / 2
+            if a[3] == "game state":
+                mx, my = a[2][0][0], (a[2][0][1] + a[2][1][1]) / 2
+            if a[3] in ("frame tick", "game state"):
                 d.text((mx + 10, my), a[3], font=F12, fill=HL if on and not intro else TXT, anchor="lm")
             else:
                 d.text((mx, my - 13), a[3], font=F12, fill=HL if on and not intro else TXT, anchor="mm")
-        if on and not intro:
+        if on and not intro and DOTS:
             n = poly_len(a[2])
             for k in range(3):
                 s = ((t * 220) + k * n / 3) % n
@@ -237,6 +241,11 @@ def frame(t, base):
 
 def main():
     base = background()
+    if sys.argv[1] == "--clean":                       # one still of the whole diagram, for slides / report
+        global DOTS
+        DOTS = False
+        frame(43.5, base).crop((0, 0, W, 805)).save(sys.argv[2])
+        return
     if len(sys.argv) > 2 and sys.argv[1] == "--still":
         for i, t in enumerate(sys.argv[2:-1]):
             frame(float(t), base).save(sys.argv[-1].replace(".png", f"_{i}.png"))
